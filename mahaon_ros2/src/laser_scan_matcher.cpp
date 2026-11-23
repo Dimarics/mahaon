@@ -3,7 +3,11 @@
 
 LaserScanMatcher::LaserScanMatcher()
     : m_initialized(false)
-    , m_odomChangedCallback([](const rclcpp::Time&, double, double, double){})
+    , m_globalX(0)
+    , m_globalY(0)
+    , m_globalYaw(0)
+    , m_stamp(ROSbridge::timestamp())
+    , m_odomChangedCallback([](const nav_msgs::msg::Odometry::SharedPtr){})
     , m_covarianceEllipseChangedCallback([](double, double, double){})
 {
     m_sm_params.max_angular_correction_deg = 45.0;
@@ -90,22 +94,45 @@ void LaserScanMatcher::processScan(LDP &curr_ldp_scan, const rclcpp::Time &stamp
     sm_icp(&m_sm_params, &result);
 
     if (result.valid) {
-        static double gx = 0, gy = 0, gyaw = 0;
         double x = result.x[0];
         double y = result.x[1];
         double yaw = result.x[2];
-        gx += x * cos(gyaw) - y * sin(gyaw);
-        gy += x * sin(gyaw) + y * cos(gyaw);
-        gyaw += yaw;
-        m_odomChangedCallback(stamp, gx, gy, gyaw);
+        m_globalX += x * cos(m_globalYaw) - y * sin(m_globalYaw);
+        m_globalY += x * sin(m_globalYaw) + y * cos(m_globalYaw);
+        m_globalYaw += yaw;
+        auto dt = (stamp.nanoseconds() - m_stamp.nanoseconds()) / 1e9;
+        m_stamp = stamp;
 
+        nav_msgs::msg::Odometry::SharedPtr odom = std::make_shared<nav_msgs::msg::Odometry>();
+        odom->header.stamp = stamp;
+        odom->header.frame_id = "odom";
+        odom->pose.pose.position.x = m_globalX;
+        odom->pose.pose.position.y = m_globalY;
+        odom->pose.pose.position.z = m_globalYaw;
+        tf2::Quaternion q;
+        q.setRPY(0, 0, m_globalYaw);
+        odom->pose.pose.orientation.x = q.x();
+        odom->pose.pose.orientation.y = q.y();
+        odom->pose.pose.orientation.z = q.z();
+        odom->pose.pose.orientation.w = q.w();
+        odom->twist.twist.linear.x = x / dt;
+        odom->twist.twist.linear.y = y / dt;
+        odom->twist.twist.linear.z = 0;
+        odom->twist.twist.angular.x = 0;
+        odom->twist.twist.angular.y = 0;
+        odom->twist.twist.angular.z = yaw / dt;
+
+        // std::cout << "[laser_scan_matcher] " << m_globalX << " " << m_globalY << std::endl;
+        m_odomChangedCallback(odom);
+
+        // ковариация
         Eigen::Matrix2d sigma;
         sigma(0,0) = gsl_matrix_get(result.cov_x_m, 0, 0);
         sigma(0,1) = gsl_matrix_get(result.cov_x_m, 0, 1);
         sigma(1,0) = gsl_matrix_get(result.cov_x_m, 1, 0);
         sigma(1,1) = gsl_matrix_get(result.cov_x_m, 1, 1);
 
-        // Разложение по собственным значениям
+        // разложение по собственным значениям
         Eigen::SelfAdjointEigenSolver<Eigen::Matrix2d> solver(sigma);
         Eigen::Vector2d eigenvalues = solver.eigenvalues();   // возрастающий порядок: [λ2, λ1]
         Eigen::Matrix2d eigenvectors = solver.eigenvectors(); // столбцы — собственные векторы
@@ -114,7 +141,7 @@ void LaserScanMatcher::processScan(LDP &curr_ldp_scan, const rclcpp::Time &stamp
         double lambda_min = eigenvalues(0); // λ2 (меньшее)
         Eigen::Vector2d v_max = eigenvectors.col(1); // направление максимальной дисперсии
 
-        // Вычисление параметров эллипса (уровень 2σ)
+        // вычисление параметров эллипса
         double k = 2.0;
         double a = k * std::sqrt(std::max(lambda_max, 0.0));
         double b = k * std::sqrt(std::max(lambda_min, 0.0));

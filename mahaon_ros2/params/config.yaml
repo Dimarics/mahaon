@@ -7,8 +7,10 @@ vehicle:
   k_pwm: 68.27
 
 navigation:
+  safe_distance: 20
   kp_lin: 1.0
-  kp_ang: 1.0
+  kp_ang: 0.5
+  max_angle_error: 20
 
 lidar_driver:
   port: /dev/ttyAMA2

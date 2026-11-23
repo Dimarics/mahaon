@@ -29,7 +29,8 @@ public:
     void shutdown();
 
     void publishScan(const sensor_msgs::msg::LaserScan::SharedPtr scan_msg);
-    void publishTransform(double x, double y, double yaw);
+    void publishLaserOdom(const nav_msgs::msg::Odometry::SharedPtr odom);
+    void publishTransform(const nav_msgs::msg::Odometry::SharedPtr odom);
     void addWaypoint(double x, double y, double yaw = 0.0);
     void plan(double x, double y, double yaw = 0.0);
     void saveMap();
@@ -66,6 +67,7 @@ private:
     boost::asio::io_context &m_ioContext;
     std::thread m_rosThread;
     rclcpp::Publisher<sensor_msgs::msg::LaserScan>::SharedPtr m_laserScanPublisher;
+    rclcpp::Publisher<nav_msgs::msg::Odometry>::SharedPtr m_laserOdomPublisher;
     rclcpp_action::Client<nav2_msgs::action::NavigateToPose>::SharedPtr m_navigateActionClient;
     rclcpp_action::Client<nav2_msgs::action::ComputePathToPose>::SharedPtr m_planActionClient;
     rclcpp::Client<slam_toolbox::srv::SerializePoseGraph>::SharedPtr m_saveMapClient;

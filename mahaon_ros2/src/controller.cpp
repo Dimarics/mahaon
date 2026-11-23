@@ -1,6 +1,7 @@
 #include "mahaon/controller.h"
 #include "mahaon/buf_datastream.h"
 #include <boost/process/v2/stdio.hpp>
+#include <opencv2/imgcodecs.hpp>
 
 Controller::Controller(boost::asio::io_context &io_context)
     : m_rosBridge(io_context)
@@ -9,6 +10,7 @@ Controller::Controller(boost::asio::io_context &io_context)
     , m_slamLauncher(io_context)
     , m_lidarDriver(io_context)
     , m_stateEstimator(io_context)
+    , m_videoCapture(io_context)
 {
     // ros bridge
     m_rosBridge.onScanReceived([this](const sensor_msgs::msg::LaserScan::SharedPtr laser_scan) {
@@ -29,7 +31,7 @@ Controller::Controller(boost::asio::io_context &io_context)
     m_rosBridge.onPositionChanged([this](double x, double y, double yaw) {
         m_pos.x = x;
         m_pos.y = y;
-        // m_pos.yaw = yaw;
+        m_pos.yaw = yaw;
         m_webServer.send(MSG_ID_LOCAL_POSITION_CHANGED, float(x), float(y), float(yaw));
         m_navigator.updatePos(x, y, yaw);
     });
@@ -202,9 +204,12 @@ Controller::Controller(boost::asio::io_context &io_context)
     });
 
     // scan_matcher
-    m_laserScanMatcher.onOdomChanged([this](const rclcpp::Time &stamp, double x, double y, double yaw) {
+    m_laserScanMatcher.onOdomChanged([this](const nav_msgs::msg::Odometry::SharedPtr odom) {
         // RCLCPP_INFO(ROSbridge::logger(), "pos: %.2f, %.2f, %.2f", x, y, yaw / M_PI * 180.0);
-        m_stateEstimator.setLaserOdom(stamp.seconds(), x, y, yaw, 0, 0, 0);
+        // m_stateEstimator.setLaserOdom(stamp.seconds(), x, y, yaw, 0, 0, 0);
+        // std::cout << "[controller] " << odom->pose.pose.position.x << " " << odom->pose.pose.position.y << std::endl;
+        // m_rosBridge.publishLaserOdom(odom);
+        m_rosBridge.publishTransform(odom);
     });
     m_laserScanMatcher.onCovarianceEllipseChanged([this](double a, double b, double phi) {
         // RCLCPP_INFO(ROSbridge::logger(), "cov: %.2f, %.2f, %.2f", a, b, phi / M_PI * 180.0);
@@ -213,19 +218,27 @@ Controller::Controller(boost::asio::io_context &io_context)
 
     // навигатор
     m_navigator.onPwmChanged(std::bind_front(&Controller::setMotorPwm, this));
-    m_navigator.onWaypointsChanged([this](const std::vector<Navigator::Point> &waypoints) {
+    m_navigator.onWaypointsChanged([this](const std::deque<Navigator::Position> &waypoints) {
         std::vector<uint8_t> buffer;
         BufWriter writer(buffer);
         writer << MSG_ID_WAYPOINTS_UPDATED << uint32_t(waypoints.size());
-        for (auto &waypoint : waypoints) writer << float(waypoint.x) << float(waypoint.y);
+        for (const auto &waypoint : waypoints) writer << float(waypoint.x) << float(waypoint.y);
         m_webServer.send(buffer);
     });
-    m_navigator.onPlanUpdateRequest([this](const Navigator::Point &goal) {
+    m_navigator.onPlanUpdateRequest([this](const Navigator::Position &goal) {
         m_rosBridge.plan(goal.x, goal.y);
     });
 
     // m_state estimator
-    m_stateEstimator.onPositionChanged(std::bind_front(&ROSbridge::publishTransform, &m_rosBridge));
+    // m_stateEstimator.onPositionChanged(std::bind_front(&ROSbridge::publishTransform, &m_rosBridge));
+
+    // video capture
+    m_videoCapture.onFrameReceived([this](auto frame) {
+        std::vector<uint8_t> buffer;
+        cv::imencode(".jpg", *frame, buffer, {cv::IMWRITE_JPEG_QUALITY, 80});
+        // std::cout << "[controller] frame size:" << buffer.size() << std::endl;
+        m_webServer.sendCameraFrame(buffer);
+    });
 }
 
 void Controller::setMotorPwm(int16_t left_motor, int16_t right_motor) {
@@ -243,4 +256,5 @@ void Controller::shutdown() {
     m_motionController.shutdown();
     m_slamLauncher.shutdown();
     m_stateEstimator.shutdown();
+    m_videoCapture.shutdown();
 }

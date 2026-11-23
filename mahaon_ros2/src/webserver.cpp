@@ -12,7 +12,10 @@ WebServer::WebServer(boost::asio::io_context &io_context, uint16_t port)
 void WebServer::shutdown() {
     boost::system::error_code error_code;
     if (m_acceptor) m_acceptor->close(error_code);
-    for (auto &session : m_sessions) {
+    for (auto &session : m_apiSessions) {
+        session->close();
+    }
+    for (auto &session : m_cameraSessions) {
         session->close();
     }
     // std::cout << "server shutdown " << m_acceptor << std::endl;
@@ -30,26 +33,46 @@ net::awaitable<void> WebServer::do_listen(tcp::endpoint endpoint) {
     for (;;) {
         // Ждем нового TCP-клиента
         tcp::socket socket = co_await acceptor.async_accept(net::use_awaitable);
+        std::cout << "[WebServer] new connection" << std::endl;
 
-        // Запускаем сессию WebSocket для него
-        // websocket::stream<beast::tcp_stream> stream(std::move(socket));
-        // net::co_spawn(socket.get_executor(),
-        //               do_session(std::move(stream)),
-        //               net::detached);
+        // beast::flat_buffer buffer;
+        // http::request<http::empty_body> request;
+        // std::cout << "[WebServerSession] start" << std::endl;
+        // co_await http::async_read(socket, buffer, request, boost::asio::use_awaitable);
+        // std::string uri = std::string(request.target());
+        // std::cout << "[WebServerSession] uri: " << uri << std::endl;
 
         auto session = std::make_shared<WebServerSession>(std::move(socket));
-        session->on_close([this](const std::shared_ptr<WebServerSession> &socket) {
-            boost::asio::post(m_ioContext, [socket = std::move(socket), this] {
-                m_sessions.erase(socket);
-                std::cout << "[WebServer] сессий осталось: " << m_sessions.size() << std::endl;
+        // m_cameraSessions.insert(session);
+        // session_list.push_back(session);
+        co_await session->start();
+
+        if (session->uri() == "/api") {
+            session->on_close([this](const std::shared_ptr<WebServerSession> &socket) {
+                boost::asio::post(m_ioContext, [socket = std::move(socket), this] {
+                    m_apiSessions.erase(socket);
+                    std::cout << "[WebServer] api sessions size: " << m_apiSessions.size() << std::endl;
+                });
             });
-        });
-        session->onMessageReceived(m_messageReceivedCallback);
-        // session->onMessageReceived([](std::vector<uint8_t>&&) { std::cout << "msg received" << std::endl; });
-        m_sessions.insert(session);
-        std::cout << "[WebServer] активные сессии: " << m_sessions.size() << std::endl;
-        session->run();
+            session->onMessageReceived(m_messageReceivedCallback);
+            // session->onMessageReceived([](std::vector<uint8_t>&&) { std::cout << "msg received" << std::endl; });
+            m_apiSessions.insert(session);
+            std::cout << "[WebServer] api sessions size: " << m_apiSessions.size() << std::endl;
+        } else if (session->uri() == "/camera") {
+            session->on_close([this](const std::shared_ptr<WebServerSession> &socket) {
+                boost::asio::post(m_ioContext, [socket = std::move(socket), this] {
+                    m_cameraSessions.erase(socket);
+                    std::cout << "[WebServer] camera sessions size: " << m_cameraSessions.size() << std::endl;
+                });
+            });
+            session->onMessageReceived(m_messageReceivedCallback);
+            // session->onMessageReceived([](std::vector<uint8_t>&&) { std::cout << "msg received" << std::endl; });
+            m_cameraSessions.insert(session);
+            std::cout << "[WebServer] camera sessions size: " << m_cameraSessions.size() << std::endl;
+        }
+        // session->run();
     }
+    m_acceptor = nullptr;
 }
 
 // void WebServer::remove_session(const std::shared_ptr<WebServerSession> &socket) {

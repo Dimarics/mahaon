@@ -6,9 +6,14 @@
 
 ROSbridge::ROSbridge(boost::asio::io_context &io_context)
 // : node()(std::make_shared<rclcpp::Node>("mahaon"))
-    : m_laserScanPublisher(node()->create_publisher<sensor_msgs::msg::LaserScan>("scan", rclcpp::QoS(rclcpp::KeepLast(10)).reliable().durability_volatile()))
-    , m_navigateActionClient(rclcpp_action::create_client<nav2_msgs::action::NavigateToPose>(node(), "navigate_to_pose"))
-    , m_planActionClient(rclcpp_action::create_client<nav2_msgs::action::ComputePathToPose>(node(), "compute_path_to_pose"))
+    : m_laserScanPublisher(node()->create_publisher<sensor_msgs::msg::LaserScan>
+                           ("scan", rclcpp::QoS(rclcpp::KeepLast(10)).reliable().durability_volatile()))
+    , m_laserOdomPublisher(node()->create_publisher<nav_msgs::msg::Odometry>
+                           ("laser_odom", rclcpp::QoS(rclcpp::KeepLast(10)).reliable().transient_local()))
+    , m_navigateActionClient(rclcpp_action::create_client<nav2_msgs::action::NavigateToPose>
+                             (node(), "navigate_to_pose"))
+    , m_planActionClient(rclcpp_action::create_client<nav2_msgs::action::ComputePathToPose>
+                         (node(), "compute_path_to_pose"))
     , m_saveMapClient(node()->create_client<slam_toolbox::srv::SerializePoseGraph>("slam_toolbox/serialize_map"))
     , m_ioContext(io_context)
     , m_tfBroadcaster(std::make_shared<tf2_ros::TransformBroadcaster>(node()))
@@ -125,20 +130,22 @@ void ROSbridge::publishScan(const sensor_msgs::msg::LaserScan::SharedPtr scan_ms
     m_laserScanPublisher->publish(*scan_msg);
 }
 
-void ROSbridge::publishTransform(double x, double y, double yaw) {
+void ROSbridge::publishLaserOdom(const nav_msgs::msg::Odometry::SharedPtr odom) {
+    m_laserOdomPublisher->publish(*odom);
+}
+
+void ROSbridge::publishTransform(const nav_msgs::msg::Odometry::SharedPtr odom) {
     geometry_msgs::msg::TransformStamped tf;
     tf.header.stamp = node()->now();
     tf.header.frame_id = "odom";
     tf.child_frame_id = "base_link";
-    tf.transform.translation.x = x;
-    tf.transform.translation.y = y;
-    tf.transform.translation.z = 0;
-    tf2::Quaternion q;
-    q.setRPY(0, 0, yaw);
-    tf.transform.rotation.x = q.x();
-    tf.transform.rotation.y = q.y();
-    tf.transform.rotation.z = q.z();
-    tf.transform.rotation.w = q.w();
+    tf.transform.translation.x = odom->pose.pose.position.x;
+    tf.transform.translation.y = odom->pose.pose.position.y;
+    tf.transform.translation.z = odom->pose.pose.position.z;
+    tf.transform.rotation.x = odom->pose.pose.orientation.x;
+    tf.transform.rotation.y = odom->pose.pose.orientation.y;
+    tf.transform.rotation.z = odom->pose.pose.orientation.z;
+    tf.transform.rotation.w = odom->pose.pose.orientation.w;
     m_tfBroadcaster->sendTransform(tf);
 }
 
@@ -204,23 +211,23 @@ void ROSbridge::plan(double x, double y, double yaw) {
 
     auto options = rclcpp_action::Client<nav2_msgs::action::ComputePathToPose>::SendGoalOptions();
 
-    options.goal_response_callback =
-            [this](rclcpp_action::ClientGoalHandle<nav2_msgs::action::ComputePathToPose>::SharedPtr goal_handle) {
-        if (!goal_handle) {
-            RCLCPP_ERROR(node()->get_logger(), "goal отклонён");
-        } else {
-            RCLCPP_INFO(node()->get_logger(), "goal принят, идёт планирование...");
-        }
-    };
+    // options.goal_response_callback =
+    //         [this](rclcpp_action::ClientGoalHandle<nav2_msgs::action::ComputePathToPose>::SharedPtr goal_handle) {
+    //     if (!goal_handle) {
+    //         RCLCPP_ERROR(node()->get_logger(), "goal отклонён");
+    //     } else {
+    //         RCLCPP_INFO(node()->get_logger(), "goal принят, идёт планирование...");
+    //     }
+    // };
 
     options.result_callback = [this](
             const rclcpp_action::ClientGoalHandle<nav2_msgs::action::ComputePathToPose>::WrappedResult &result) {
         if (result.code == rclcpp_action::ResultCode::SUCCEEDED) {
             const auto &path = result.result->path;
-            RCLCPP_INFO(node()->get_logger(), "путь: %zu точек, время %.3f с",
-                        path.poses.size(),
-                        result.result->planning_time.sec +
-                        result.result->planning_time.nanosec * 1e-9);
+            // RCLCPP_INFO(node()->get_logger(), "путь: %zu точек, время %.3f с",
+            //             path.poses.size(),
+            //             result.result->planning_time.sec +
+            //             result.result->planning_time.nanosec * 1e-9);
 
             std::vector<float> points;
             for (auto &pose : path.poses) {

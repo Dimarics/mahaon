@@ -9,6 +9,7 @@
 #include "mahaon/serialport.h"
 #include "mahaon/slam_launcher.h"
 #include "mahaon/stateestimator.h"
+#include "mahaon/videocapture.h"
 #include "mahaon/webserver.h"
 #include <boost/process/v2/process.hpp>
 #include <boost/asio/readable_pipe.hpp>
@@ -70,6 +71,7 @@ private:
     Navigator m_navigator;
     SlamLauncher m_slamLauncher;
     StateEstimator m_stateEstimator;
+    VideoCapture m_videoCapture;
 };
 
 #endif // CONTROLLER_H

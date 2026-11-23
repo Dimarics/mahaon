@@ -71,6 +71,10 @@ IMU::IMU(boost::asio::io_context &io_context)
     });
 }
 
+IMU::~IMU() {
+    m_thread.join();
+}
+
 void IMU::shutdown() {
     m_running = false;
 }

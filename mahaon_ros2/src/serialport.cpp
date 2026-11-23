@@ -8,7 +8,7 @@ SerialPort::SerialPort(boost::asio::io_context &io_context, const std::string &d
     , m_dataReceivedCallback([](const std::vector<uint8_t> &data){})
 {
     using asio_serial = boost::asio::serial_port;
-    m_serialPort.set_option(asio_serial::baud_rate(9600));
+    m_serialPort.set_option(asio_serial::baud_rate(115200));
     m_serialPort.set_option(asio_serial::character_size(8));
     m_serialPort.set_option(asio_serial::parity(asio_serial::parity::none));
     m_serialPort.set_option(asio_serial::stop_bits(asio_serial::stop_bits::one));

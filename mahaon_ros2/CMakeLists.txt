@@ -19,6 +19,7 @@ if(UNIX)
     find_package(slam_toolbox REQUIRED)
     find_package(Boost REQUIRED CONFIG COMPONENTS system)
     find_package(ydlidar_sdk REQUIRED)
+    find_package(OpenCV REQUIRED core imgproc highgui)
 endif()
 
 add_subdirectory(bno085)
@@ -41,6 +42,7 @@ add_executable(mahaon
     src/slam_launcher.cpp
     src/stateestimator.cpp
     src/rosbridge.cpp
+    src/videocapture.cpp
     src/webserversession.cpp
     src/webserver.cpp
 )
@@ -55,6 +57,7 @@ if(WIN32)
         D:/Programs/lib/csm/include
         D:/Programs/lib/navigation2
         D:/Programs/lib/fusioncore/fusioncore_core/include
+        D:/Programs/lib/OpenCV-4.12.0/include
         D:/Programs/YDLidar-SDK
     )
     target_link_libraries(mahaon PRIVATE ws2_32 mswsock)
@@ -77,6 +80,7 @@ elseif(UNIX)
         ${tf2_ros_TARGETS}
         ${tf2_geometry_msgs_TARGETS}
         ${YDLIDAR_SDK_LIBRARIES}
+        ${OpenCV_LIBS}
     )
 
     install(TARGETS mahaon DESTINATION lib/${PROJECT_NAME})

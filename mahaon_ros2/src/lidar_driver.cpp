@@ -1,5 +1,6 @@
 #include "mahaon/lidar_driver.h"
 #include "mahaon/app_config.h"
+// #include "mahaon/rosbridge.h"
 #include "rclcpp/time.hpp"
 #include <boost/asio/post.hpp>
 #include <iostream>
@@ -145,13 +146,18 @@ LidarDriver::LidarDriver(boost::asio::io_context &io_context)
                 // std::cout << "[lidar_driver] " << std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t) << std::endl;
                 // t = std::chrono::steady_clock::now();
             });
+            // std::cout << "[lidar_driver] " << std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()) << std::endl;
+            // std::cout << "[lidar_driver] " << ROSbridge::timestamp().nanoseconds() / 1e6 << std::endl;
         }
         lidar.turnOff();
         lidar.disconnecting();
     });
 }
 
+LidarDriver::~LidarDriver() {
+    m_thread.join();
+}
+
 void LidarDriver::shutdown() {
     m_running = false;
-    m_thread.join();
 }

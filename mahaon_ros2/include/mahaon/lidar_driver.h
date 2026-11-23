@@ -15,6 +15,7 @@ class LidarDriver
 {
 public:
     LidarDriver(boost::asio::io_context &io_context);
+    ~LidarDriver();
     void shutdown();
     inline void onNewScanCallback(const std::function<void (const std::shared_ptr<LaserScan>)> &callback) {
         m_newScanCallback = callback;

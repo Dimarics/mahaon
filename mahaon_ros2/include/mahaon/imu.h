@@ -8,6 +8,7 @@ class IMU
 {
 public:
     IMU(boost::asio::io_context &io_context);
+    ~IMU();
     void shutdown();
     inline void onRawChanged(const std::function<void (double, double, double, double, double, double)> &callback) {
         m_rawChangedCallback = callback;
