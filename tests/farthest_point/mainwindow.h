@@ -11,6 +11,7 @@ public:
 
 private:
     struct Point {
+        Point() : x(0), y(0) {}
         Point(double _x, double _y) : x(_x), y(_y) {}
         double x, y;
 
@@ -37,9 +38,10 @@ private:
     QList<QPointF> m_obstacles;
     QPointF m_from;
     QPointF m_to;
+    Point m_xPoint;
 
     std::vector<size_t> obstaclesOnWay();
-    bool lineIntersectsCircle(const Point& A, const Point& B, const Point& C, double R);
+    bool lineIntersectsCircle(const Point &A, const Point &B, const Point &O, double R, Point *X = nullptr);
     std::vector<Point> findConnectedCircles(const std::vector<size_t>& obstacles_on_way);
     ExtremesResult extremes(const Point &A, const Point &B, const Point &circ);
     Point minFarthestPoint(const std::vector<Point> &obtacles);

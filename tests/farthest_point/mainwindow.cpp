@@ -3,36 +3,78 @@
 #include <QMouseEvent>
 #include <queue>
 
-bool MainWindow::lineIntersectsCircle(const Point& A, const Point& B, const Point& C, double R) {
+bool MainWindow::lineIntersectsCircle(const Point &A, const Point &B, const Point &O, double R, Point *X) {
     const double R2 = R * R;
-    const Point CA = A - C;
-    const Point CB = B - C;
-
-    const double dA = CA.lengthSq();
-    const double dB = CB.lengthSq();
-
-    // Оба конца внутри окружности — пересечения нет
-    if (dA < R2 && dB < R2) return false;
-
-    // Хотя бы один конец внутри или на границе — пересечение есть
-    if (dA <= R2 || dB <= R2) return true;
-
-    // Оба конца снаружи: ищем ближайшую точку отрезка к центру
     const Point AB = B - A;
     const double abLenSq = AB.lengthSq();
 
-    // Вырожденный отрезок (A == B): оба снаружи → нет пересечения
-    if (abLenSq == 0.0) return false;
+    const Point f = A - O;                 // A относительно центра
+    const double dA = f.lengthSq();
 
-    // Параметр ближайшей точки на прямой, ограниченный отрезком [0, 1]
-    double t = (C - A).dot(AB) / abLenSq;
-    if (t < 0.0) t = 0.0;
-    else if (t > 1.0) t = 1.0;
+    // Вырожденный отрезок: A == B
+    if (abLenSq == 0.0) {
+        // пересечение есть только если точка на границе (касание)
+        if (dA == R2) {
+            if (X) *X = A;
+            return true;
+        }
+        return false;
+    }
 
-    const Point P = A + AB * t;      // ближайшая точка отрезка к центру
-    const double dMin = (P - C).lengthSq();
+    const double c = dA - R2;
+    const double b = 2.0 * f.dot(AB);
+    const double a = abLenSq;
 
-    return dMin <= R2;
+    // Если оба конца строго внутри — пересечения нет (быстрая проверка)
+    // dB = dA + 2*f.dot(AB) + abLenSq = c + R2 + b + a
+    const double dB = dA + b + a;
+    if (dB < R2 && c < 0.0) return false;
+
+    // Корни уравнения a*t² + b*t + c = 0
+    // Устойчивое вычисление: q = -(b + sign(b)*sqrt(D)) / 2
+    const double disc = b * b - 4.0 * a * c;
+
+    if (disc < 0.0) {
+        // Касания нет. Но если один конец внутри — теоретически невозможно,
+        // значит оба снаружи → нет пересечения.
+        return false;
+    }
+
+    // Если X не нужен — достаточно проверить, что на [0,1] есть корень
+    if (!X) {
+        if (c <= 0.0 || dB <= R2) return true; // один конец внутри/на границе
+        // оба снаружи: проверяем, что вершина (t_vert) внутри [0,1] и D>=0
+        const double tVert = -b / (2.0 * a);
+        return tVert >= 0.0 && tVert <= 1.0;
+    }
+
+    // --- Вычисление точки пересечения ---
+    if (disc == 0.0) {
+        // Касание: единственный корень
+        double t = -b / (2.0 * a);
+        if (t < 0.0) t = 0.0; else if (t > 1.0) t = 1.0;
+        *X = A + AB * t;
+        return true;
+    }
+
+    const double sq = std::sqrt(disc);
+    const double q = -0.5 * (b + (b >= 0.0 ? sq : -sq));
+    double t1 = q / a;
+    double t2 = (q != 0.0) ? (c / q) : t1;
+    if (t1 > t2) std::swap(t1, t2);
+
+    // Выбираем второй корень из [0,1] (ближайший к B)
+    double t;
+    if (t2 >= 0.0 && t2 <= 1.0) t = t2;
+    else if (t1 >= 0.0 && t1 <= 1.0)      t = t1;
+    else {
+        // Оба корня вне [0,1]. Пересечение возможно только если отрезок
+        // целиком внутри (тогда корни по обе стороны) — но мы уже отсеяли
+        // «оба внутри» выше через dB и c. Значит пересечения нет.
+        return false;
+    }
+    *X = A + AB * t;
+    return true;
 }
 
 std::vector<MainWindow::Point> MainWindow::findConnectedCircles(const std::vector<size_t> &obstacles_on_way) {
@@ -76,9 +118,10 @@ MainWindow::MainWindow() {
 
 std::vector<size_t> MainWindow::obstaclesOnWay() {
     std::vector<size_t> result;
+    m_xPoint.x = NAN;
     for (size_t i = 0; i < size_t(m_obstacles.size()); ++i) {
         if (lineIntersectsCircle(Point(m_from.x(), m_from.y()), Point(m_to.x(), m_to.y()),
-                                    Point(m_obstacles.at(i).x(), m_obstacles.at(i).y()), R)) {
+                                    Point(m_obstacles.at(i).x(), m_obstacles.at(i).y()), R, &m_xPoint)) {
             result.push_back(i);
         }
     }
@@ -176,6 +219,12 @@ void MainWindow::paintEvent(QPaintEvent*)
     painter.setPen(QPen(Qt::green, 2.0));
     painter.setBrush(Qt::NoBrush);
     painter.drawLine(m_from, m_to);
+
+    if (!std::isnan(m_xPoint.x)) {
+        painter.setPen(QPen(Qt::black, 0.0));
+        painter.setBrush(QColor(255, 0, 0));
+        painter.drawEllipse(QPointF(m_xPoint.x, m_xPoint.y), 3, 3);
+    }
 }
 
 void MainWindow::mousePressEvent(QMouseEvent *event)
