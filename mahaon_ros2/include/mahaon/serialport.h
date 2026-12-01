@@ -9,8 +9,7 @@
 class SerialPort
 {
 public:
-    SerialPort(boost::asio::io_context &io_context, const std::string &dev);
-
+    SerialPort(boost::asio::io_context &io_context, const std::string &device, uint32_t baudrate = 9600);
     void send(std::vector<uint8_t> data);
     void shutdown();
     inline void onDataReceived(const std::function<void(const std::vector<uint8_t> &data)> &callback) {

@@ -1,4 +1,5 @@
 #include "appglobal.h"
+#include "hidcontroller.h"
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QDir>
@@ -8,6 +9,7 @@
 int main(int argc, char *argv[]) {
     //qputenv("QT_ENABLE_HIGHDPI_SCALING", "0");
     QGuiApplication app(argc, argv);
+    HidController hid;
     // QStringList providers = QGeoServiceProvider::availableServiceProviders();
     // qDebug() << "Доступные провайдеры:" << providers;
     //qputenv("QT_WASM_PLATFORM_PLUGIN", "wasm");

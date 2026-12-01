@@ -5,6 +5,7 @@ QML_IMPORT_PATH += $$PWD
 
 HEADERS += \
     $$PWD/appglobal.h \
+    $$PWD/hidcontroller.h \
     $$PWD/imu_trajectory_engine.h \
     $$PWD/lidarmapviewer.h \
     $$PWD/lidarviewer.h \
@@ -15,6 +16,7 @@ HEADERS += \
 
 SOURCES += \
     $$PWD/appglobal.cpp \
+    $$PWD/hidcontroller.cpp \
     $$PWD/imu_trajectory_engine.cpp \
     $$PWD/lidarmapviewer.cpp \
     $$PWD/lidarviewer.cpp \

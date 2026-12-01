@@ -28,15 +28,14 @@ INSTALLS += target
 
 win32: {
     INCLUDEPATH += \
-        D:\Programs\OpenCV-4.12.0\include \
-        # D:\Programs\boost_1_91_0
+        D:\Programs\lib\SDL\include
 
-    LIBS += -LD:\Programs\OpenCV-4.12.0\bin
+    LIBS += -LD:\Programs\lib\SDL\bin -lSDL2
     # LIBS += -lopencv_core4120
     # LIBS += -lopencv_highgui4120
     # LIBS += -lopencv_imgcodecs4120
     # LIBS += -lopencv_imgproc4120
-    #LIBS += -lopencv_video4120
+    # LIBS += -lopencv_video4120
     # LIBS += -lopencv_videoio4120
     # LIBS += -lopencv_objdetect4120
     # LIBS += -lopencv_calib3d4120

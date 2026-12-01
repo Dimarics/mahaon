@@ -18,6 +18,9 @@ void WebServer::shutdown() {
     for (auto &session : m_cameraSessions) {
         session->close();
     }
+    for (auto &session : m_twsSessions) {
+        session->close();
+    }
     // std::cout << "server shutdown " << m_acceptor << std::endl;
 }
 
@@ -65,12 +68,21 @@ net::awaitable<void> WebServer::do_listen(tcp::endpoint endpoint) {
                     std::cout << "[WebServer] camera sessions size: " << m_cameraSessions.size() << std::endl;
                 });
             });
-            session->onMessageReceived(m_messageReceivedCallback);
-            // session->onMessageReceived([](std::vector<uint8_t>&&) { std::cout << "msg received" << std::endl; });
             m_cameraSessions.insert(session);
             std::cout << "[WebServer] camera sessions size: " << m_cameraSessions.size() << std::endl;
+        } else if (session->uri() == "/tws") {
+            session->on_close([this](const std::shared_ptr<WebServerSession> &socket) {
+                boost::asio::post(m_ioContext, [socket = std::move(socket), this] {
+                    m_twsSessions.erase(socket);
+                    std::cout << "[WebServer] tws sessions size: " << m_twsSessions.size() << std::endl;
+                });
+            });
+            m_twsSessions.insert(session);
+            std::cout << "[WebServer] tws sessions size: " << m_twsSessions.size() << std::endl;
+        } else {
+            std::cout << "[WebServer] неизвестный uri" << std::endl;
+            session->close();
         }
-        // session->run();
     }
     m_acceptor = nullptr;
 }

@@ -5,8 +5,8 @@
 // #include "point.h"
 #include "costmap.h"
 #include "gridmap.h"
-#include "navfn.hpp"
-#include "theta_star/theta_star.hpp"
+// #include "navfn.hpp"
+#include "navigator.h"
 
 class CostmapWidget : public QWidget
 {
@@ -15,13 +15,12 @@ public:
     CostmapWidget(QWidget *parent = nullptr);
 
 private:
-    PointF m_start;
-    PointF m_goal;
+    VecF m_start;
+    VecF m_goal;
     std::shared_ptr<GridMap> m_gridMap;
-    CostMap m_costMap;
-    ThetaStar m_thetaStarPlanner;
-    NavFn m_navfnPlanner;
-    std::vector<PointF> m_path;
+    std::shared_ptr<CostMap> m_costMap;
+    // NavFn m_navfnPlanner;
+    Navigator m_navigator;
 
     void calculateThetaStar();
 

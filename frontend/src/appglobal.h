@@ -6,6 +6,11 @@
 #include <QtQmlIntegration>
 #include <QQmlEngine>
 
+namespace app_config {
+    // extern QString server_ip;
+    extern const QString server_ip;
+};
+
 class AppGlobal : public QObject
 {
     Q_OBJECT

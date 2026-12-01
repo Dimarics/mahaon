@@ -3,14 +3,14 @@
 
 #include <csm/csm.h>
 #include <mahaon/rosbridge.h>
-#include <src/CYdLidar.h>
+#include "mahaon/lidar_driver.h"
 
 class LaserScanMatcher
 {
 public:
     LaserScanMatcher();
 
-    void newScan(const std::shared_ptr<LaserScan> &scan);
+    void newScan(const std::shared_ptr<lidar::Scan> &scan);
     void newScan(const sensor_msgs::msg::LaserScan::SharedPtr &scan_msg);
 
     inline void onOdomChanged(const std::function<void (const nav_msgs::msg::Odometry::SharedPtr odom)> &callback) {
@@ -30,7 +30,7 @@ private:
     rclcpp::Time m_stamp;
 
     void processScan(LDP& curr_ldp_scan, const rclcpp::Time &stamp);
-    void laserScanToLDP(const std::shared_ptr<LaserScan> &scan, LDP& ldp);
+    void laserScanToLDP(const std::shared_ptr<lidar::Scan> &scan, LDP& ldp);
     void laserScanMsgToLDP(const sensor_msgs::msg::LaserScan::SharedPtr &scan_msg, LDP& ldp);
 
     std::function<void (const nav_msgs::msg::Odometry::SharedPtr odom)> m_odomChangedCallback;

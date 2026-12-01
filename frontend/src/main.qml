@@ -9,11 +9,15 @@ import App
 import QtGraphs
 
 Window {
-    width: 960
-    height: 640
+    id: main_window
+    width: Screen.desktopAvailableWidth / 3
+    height: Screen.desktopAvailableHeight / 2 - 30
+    x: Screen.desktopAvailableWidth / 3 * 2
+    y: Screen.desktopAvailableHeight / 2 + 30
     visible: true
-    title: "Hobot Slasher"
+    title: "Mahaon"
     color: "#212830"
+    onClosing: Qt.quit()
 
     Plugin {
         id: mapPlugin
@@ -31,7 +35,6 @@ Window {
     }
 
     // Карта
-    /*
     MapViewer {
         id: map_view
         width: parent.width - control_panel.width; height: parent.height
@@ -121,83 +124,13 @@ Window {
             }
         }
     }
-    */
-
-    LidarMapViewer {
-        id: lidar_map_viewer
-        width: parent.width - control_panel.width; height: parent.height
-        scanVisible: scan_visible_button.checked
-        trajectoryVisible: trajectory_radio_button.checked
-        waypointsMovement: waypoints_movement.checked
-        relative: true
-        ColumnLayout {
-            x: 12; y: 12
-            spacing: 10
-            // width: 500
-            C.RadioButton {
-                id: scan_visible_button
-                text: "Показывать скан"
-                font.pointSize: 10
-                Layout.preferredHeight: 20
-                checked: true
-            }
-            C.RadioButton {
-                id: trajectory_radio_button
-                text: "Показывать траекторию"
-                font.pointSize: 10
-                Layout.preferredHeight: 20
-                checked: true
-            }
-            C.RadioButton {
-                id: waypoints_movement
-                text: "Движение по плану"
-                font.pointSize: 10
-                Layout.preferredHeight: 20
-                checked: false
-            }
-            C.Button {
-                id: build_map_button
-                text: checked ? "Завершить сканирование" : "Начать сканирование"
-                Layout.preferredWidth: 150; Layout.preferredHeight: 30
-                checkable: true
-                Layout.alignment: Qt.AlignLeft
-                onToggled: {
-                    if (checked) {
-                        App.interface.startBuildingMap()
-                        lidar_map_viewer.clearTrajectory()
-                    } else {
-                        App.interface.finishBuildingMap()
-                    }
-                }
-            }
-            C.Button {
-                id: trajectory_clear_button
-                text: "Очистить траектории"
-                Layout.preferredWidth: 150; Layout.preferredHeight: 30
-                Layout.alignment: Qt.AlignLeft
-                onClicked: lidar_map_viewer.clearTrajectory()
-            }
-            C.Button {
-                id: relative_button
-                text: "Сменить ориентацию"
-                Layout.preferredWidth: 150; Layout.preferredHeight: 30
-                Layout.alignment: Qt.AlignLeft
-                onClicked: lidar_map_viewer.relative = !lidar_map_viewer.relative
-            }
-        }
-        WheelHandler {
-            onWheel: (event) => {
-                         lidar_map_viewer.zoom += event.angleDelta.y / 1200
-                     }
-        }
-    }
 
     C.Flickable {
         // visible: false
         id: control_panel
         clip: true
-        // x: map_view.width
-        x: lidar_map_viewer.width
+        x: map_view.width
+        // x: lidar_map_viewer.width
         width: control_panel_layout.width + 24; height: parent.height
         contentWidth: width; contentHeight: control_panel_layout.height
         boundsMovement: Flickable.StopAtBounds
@@ -334,15 +267,15 @@ Window {
     }
 
     Timer {
-        interval: 500
+        interval: 100
         running: true
         repeat: true
         onTriggered: {
             const max_lin_vel = 0.15 //  м/с
             const max_ang_vel = 80   //  °/с
 
-            var _lin_vel = max_lin_vel / 100.0 * lin_vel.value
-            var _ang_vel = max_ang_vel / 180.0 * Math.PI / 100.0 * ang_vel.value
+            // var _lin_vel = max_lin_vel / 100.0 * lin_vel.value
+            // var _ang_vel = max_ang_vel / 180.0 * Math.PI / 100.0 * ang_vel.value
 
             if (joystick_1.active) {
                 App.interface.setMoveParams(512, joystick_1.valueY, joystick_1.valueX, 512);
@@ -350,19 +283,19 @@ Window {
                 //     App.interface.setMoveParams(joystick_1.valueX, joystick_1.valueY, joystick_2.valueX, joystick_2.valueY);
             } else if (buttonJoystick.topButton.pressed || buttonJoystick.topButton.down) {
                 // console.log("top pressed")
-                App.interface.setMotorSpeeds(_lin_vel, 0)
+                App.interface.setMotorSpeeds(lin_vel.value, 0)
                 App.interface.setMoveParams(512, 1024.0 / 100.0 * lin_vel.value, 512, 512);
             } else if (buttonJoystick.bottomButton.pressed || buttonJoystick.bottomButton.down) {
                 // console.log("bottom pressed")
-                App.interface.setMotorSpeeds(-_lin_vel, 0)
+                App.interface.setMotorSpeeds(-lin_vel.value, 0)
                 //
             } else if (buttonJoystick.leftButton.pressed || buttonJoystick.leftButton.down) {
                 // console.log("left pressed")
-                App.interface.setMotorSpeeds(0, _ang_vel)
+                App.interface.setMotorSpeeds(0, ang_vel.value)
                 App.interface.setMoveParams(512.0 - 512.0 / 100.0 * ang_vel.value, 0, 512, 512);
             } else if (buttonJoystick.rightButton.pressed || buttonJoystick.rightButton.down) {
                 // console.log("right pressed")
-                App.interface.setMotorSpeeds(0, -_ang_vel)
+                App.interface.setMotorSpeeds(0, -ang_vel.value)
                 App.interface.setMoveParams(512.0 + 512.0 / 100.0 * ang_vel.value, 0, 512, 512);
             } else {
                 App.interface.setMotorSpeeds(0, 0)
@@ -384,12 +317,12 @@ Window {
             velocity_y.setValue(vy)
             velocity_yaw.setValue(v_yaw * 180 / Math.PI)
         }
-        // function onGlobalPositionChanged(latitude: real, longitude: real, altitude: int) {
-        //     marker.coordinate = QtPositioning.coordinate(latitude, longitude, altitude)
-        //     // var coord = map_view.map.fromCoordinate(QtPositioning.coordinate(latitude, longitude, altitude))
-        //     // marker_2.x = coord.x / Screen.devicePixelRatio - 6
-        //     // marker_2.y = coord.y / Screen.devicePixelRatio - 6
-        // }
+        function onGlobalPositionChanged(latitude: real, longitude: real, altitude: int) {
+            marker.coordinate = QtPositioning.coordinate(latitude, longitude, altitude)
+            // var coord = map_view.map.fromCoordinate(QtPositioning.coordinate(latitude, longitude, altitude))
+            // marker_2.x = coord.x / Screen.devicePixelRatio - 6
+            // marker_2.y = coord.y / Screen.devicePixelRatio - 6
+        }
         // function onYawChanged(yaw: real) {
         //     marker.rotation = yaw
         // }
@@ -398,6 +331,7 @@ Window {
         target: App
         ignoreUnknownSignals: true
         function onKeyPressed(key: int) {
+            console.log(key)
             switch(key) {
             case 17:
                 buttonJoystick.topButton.down = true
@@ -430,15 +364,20 @@ Window {
             }
         }
     }
-    /*
+
     Window {
-        title: "grid map viewer"
-        width: 800; height: 600
+        id: map_window
+        title: "Карта"
+        width: Screen.desktopAvailableWidth / 3
+        height: Screen.desktopAvailableHeight / 2 - 30
+        x: Screen.desktopAvailableWidth / 3
+        y: Screen.desktopAvailableHeight / 2 + 30
         visible: true
         transientParent: null
         LidarMapViewer {
             id: lidar_map_viewer
-            width: parent.width; height: parent.height
+            // width: parent.width - control_panel.width; height: parent.height
+            anchors.fill: parent
             scanVisible: scan_visible_button.checked
             trajectoryVisible: trajectory_radio_button.checked
             waypointsMovement: waypoints_movement.checked
@@ -505,12 +444,15 @@ Window {
             }
         }
     }
-*/
+
     Window {
-        title: "lidar viewer"
-        width: 800
-        height: 600
-        visible: false
+        id: lidar_window
+        title: "Лидар"
+        width: Screen.desktopAvailableWidth / 3
+        height: Screen.desktopAvailableHeight / 2 - 30
+        x: 0
+        y: Screen.desktopAvailableHeight / 2 + 30
+        visible: true
         transientParent: null
         LidarViewer {
             id: lidar_viewer
@@ -520,6 +462,38 @@ Window {
                              lidar_viewer.zoom += event.angleDelta.y / 1200
                          }
             }
+        }
+    }
+
+    Window {
+        id: camera_window
+        title: "Камера"
+        width: Screen.desktopAvailableWidth / 2
+        height: Screen.desktopAvailableHeight / 2 - 30
+        x: 0
+        y: 30
+        color: "#212830"
+        visible: true
+        transientParent: null
+        StreamViewer {
+            uri: "camera"
+            anchors.fill: parent
+        }
+    }
+
+    Window {
+        id: tws_window
+        title: "Тепловизор"
+        width: Screen.desktopAvailableWidth / 2
+        height: Screen.desktopAvailableHeight / 2 - 30
+        x: Screen.desktopAvailableWidth / 2
+        y: 30
+        color: "#212830"
+        visible: true
+        transientParent: null
+        StreamViewer {
+            uri: "tws"
+            anchors.fill: parent
         }
     }
 }

@@ -49,6 +49,9 @@ public:
     void sendCameraFrame(const std::vector<uint8_t> buffer) {
         for (auto &session : m_cameraSessions) session->send(buffer);
     }
+    void sendTwsFrame(const std::vector<uint8_t> buffer) {
+        for (auto &session : m_twsSessions) session->send(buffer);
+    }
     void onMessageReceived(const std::function<void(std::vector<uint8_t>&&)> &callback);
 
 private:
@@ -56,6 +59,7 @@ private:
     tcp::acceptor *m_acceptor;
     std::unordered_set<std::shared_ptr<WebServerSession>> m_apiSessions;
     std::unordered_set<std::shared_ptr<WebServerSession>> m_cameraSessions;
+    std::unordered_set<std::shared_ptr<WebServerSession>> m_twsSessions;
 
     net::awaitable<void> do_listen(tcp::endpoint endpoint);
     // void remove_session(const std::shared_ptr<WebServerSession>& socket);

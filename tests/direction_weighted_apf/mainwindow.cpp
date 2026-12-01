@@ -42,12 +42,13 @@ MainWindow::MainWindow() : m_pos{NAN, NAN} {
                 k_decel_min = 0.0;
                 break;
             }
-            double k_w = 0.8;
+            double k_w = 0.0;
             double w_dir = k_w + (1.0 - k_w) * (1.0 + c) / 2.0;
-            double cost = 1.0 - std::clamp(std::exp(-_cost_scaling_factor * (dist - _r_inscribed)), 0.0, 1.0);
+            double cost = std::clamp(std::exp(-_cost_scaling_factor * (dist - _r_inscribed)), 0.0, 1.0);
             // double decel = c > 0 ? cost : 1.0 - w_dir * (1.0 - cost);
-            double k_decel = 1.0 - w_dir * (1.0 - cost);
+            double k_decel = 1.0 - w_dir * cost;
             k_decel_min = std::min(k_decel, k_decel_min);
+            qDebug() << k_decel_min;
         }
         m_pos = m_pos + u * speed * _scale * double(m_timer->interval()) / 1000.0 * k_decel_min;
         repaint();

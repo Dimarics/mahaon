@@ -41,17 +41,17 @@ LaserScanMatcher::LaserScanMatcher()
     m_sm_params.laser[2] = 0.0;
 }
 
-void LaserScanMatcher::newScan(const std::shared_ptr<LaserScan> &scan) {
+void LaserScanMatcher::newScan(const std::shared_ptr<lidar::Scan> &scan) {
     if (!m_initialized) {
         m_initialized = true;
-        m_sm_params.min_reading = scan->config.min_range;
-        m_sm_params.max_reading = scan->config.max_range;
+        m_sm_params.min_reading = scan->range_min;
+        m_sm_params.max_reading = scan->range_max;
         laserScanToLDP(scan, m_prev_ldp);
     } else {
         LDP curr_ldp_scan;
         laserScanToLDP(scan, curr_ldp_scan);
         // auto t = std::chrono::steady_clock::now();
-        processScan(curr_ldp_scan, rclcpp::Time(scan->stamp));
+        processScan(curr_ldp_scan, rclcpp::Time(std::chrono::duration_cast<std::chrono::nanoseconds>(scan->stamp.time_since_epoch()).count()));
         // std::cout << "[laser_scan_matcher] " << std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t) << std::endl;
     }
 }
@@ -152,13 +152,13 @@ void LaserScanMatcher::processScan(LDP &curr_ldp_scan, const rclcpp::Time &stamp
     m_prev_ldp = curr_ldp_scan;
 }
 
-void LaserScanMatcher::laserScanToLDP(const std::shared_ptr<LaserScan> &scan, LDP &ldp) {
-    unsigned int n = scan->size;
+void LaserScanMatcher::laserScanToLDP(const std::shared_ptr<lidar::Scan> &scan, LDP &ldp) {
+    unsigned int n = scan->points.size();
     ldp = ld_alloc_new(n);
 
     for (unsigned int i = 0; i < n; i++) {
         double r = scan->points[i].range;
-        if (r > scan->config.min_range && r < scan->config.max_range) {
+        if (r > scan->range_min && r < scan->range_max) {
             ldp->valid[i] = true;
             ldp->readings[i] = r;
         } else {

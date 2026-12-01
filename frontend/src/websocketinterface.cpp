@@ -1,4 +1,5 @@
 #include "websocketinterface.h"
+#include "appglobal.h"
 #include "qbytearray_datastream.h"
 
 WebSocketInterface::WebSocketInterface(QObject *parent)
@@ -132,11 +133,9 @@ void WebSocketInterface::setImuWeight(float weight) {
 
 void WebSocketInterface::connectDevice() {
     if (m_webSocket->state() == QAbstractSocket::UnconnectedState) {
-        qDebug() << "try connect";
+        // qDebug() << "try connect";
         // m_webSocket->open(QUrl(QString("ws://%1:%2/api").arg("localhost").arg(8081)));
-        m_webSocket->open(QUrl(QString("ws://%1:%2/api").arg("192.168.0.0").arg(8081)));
-        // m_webSocket->open(QUrl(QString("ws://%1:%2/api").arg("192.168.1.65").arg(8081)));
-        // m_webSocket->open(QUrl(QString("ws://%1:%2/api").arg("192.168.31.21").arg(8081)));
+        m_webSocket->open(QUrl(QString("ws://%1:8081/api").arg(app_config::server_ip)));
     }
 }
 
@@ -179,11 +178,11 @@ void WebSocketInterface::messageHandler(const QByteArray &msg) {
     }
     case MSG_ID_GLOBAL_POSITION_CHANGED: {
         float latitude, longitude;
-        uint16_t altitude;
-        bool valid;
-        stream >> latitude >> longitude >> altitude >> valid;
-        qDebug() << "latitude:" << latitude << "longitude:" << longitude << "altitude:" << altitude << "valid:" << valid;
-        emit globalPositionChanged(latitude, longitude, altitude);
+        // uint16_t altitude;
+        // bool valid;
+        stream >> latitude >> longitude;
+        qDebug() << "latitude:" << latitude << "longitude:" << longitude;
+        emit globalPositionChanged(latitude, longitude, 0);
         break;
     }
     case MSG_ID_SCAN_RECEIVED: {

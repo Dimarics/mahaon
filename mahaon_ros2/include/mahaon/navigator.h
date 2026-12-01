@@ -25,6 +25,7 @@ public:
     void updateObstacles(const sensor_msgs::msg::LaserScan::SharedPtr &laser_scan);
     void updateMap(const nav_msgs::msg::OccupancyGrid::SharedPtr &map);
     void setTwist(double lin_vel, double ang_vel);
+    void setTwistPersent(double lin_vel, double ang_vel);
 
     inline bool goalReached() { return m_goalReached; }
     // inline void onTwistChanged(const std::function<void (double, double)> &callback) {
@@ -46,10 +47,13 @@ private:
     double _wheel_d;
     double _max_lin_vel;
     double _max_ang_vel;
+    double _lin_accel;
+    double _ang_accel;
     double _k_pwm;
     double _influence_r;
     double _safe_distance;
     double _cost_scaling_factor;
+    double _obs_dir_weight;
     double _reach_distance;
     double _kp_lin;
     double _kp_ang;

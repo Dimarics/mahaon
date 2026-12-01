@@ -36,5 +36,7 @@
         <file>images/mode_3d.svg</file>
         <file>images/fpv_mode.svg</file>
         <file>images/map_arrow.svg</file>
+        <file>images/doroga_in_les.jpg</file>
+        <file>images/doroga_in_les_teplo.png</file>
     </qresource>
 </RCC>

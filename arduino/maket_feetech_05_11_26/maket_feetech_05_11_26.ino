@@ -73,7 +73,7 @@ void setup() {
   left_motor_enc = st.ReadPos(left_motor_id);
   right_motor_enc = st.ReadPos(right_motor_id);
 
-  Serial3.begin(9600);
+  Serial3.begin(115200);
   hsp.setSerial(&Serial3);
   hsp.setMoveParamsCallback(moveParamsCallback);
   hsp.setMotorPwmCallback(motorPwmCallback);
@@ -125,9 +125,11 @@ void loop() {
   // delay(200);
 
   hsp.poll();
-  // if (timeout && millis() - timeout >= 1000) {
-  //   timeout = 0;
-  // }
+  if (timeout && millis() - timeout >= 1000) {
+    timeout = 0;
+    st.WriteSpeed( left_motor_id, 0);
+    st.WriteSpeed(right_motor_id, 0);
+  }
   // static uint32_t encoder_timer = millis();
   // if (millis() - encoder_timer >= 30) {
   //   encoder_timer = millis();

@@ -3,6 +3,12 @@
 #include <QGuiApplication>
 #include <QKeyEvent>
 
+namespace app_config {
+const QString server_ip("192.168.0.0");
+// const QString server_ip("192.168.1.65");
+// const QString server_ip("localhost");
+};
+
 AppGlobal::AppGlobal() : m_interface(new WebSocketInterface(this)) {
     // new SerialPortInterface();
     qApp->installEventFilter(this);
@@ -69,9 +75,8 @@ QVariant AppGlobal::readJSON(const QUrl &url) const
 }
 
 bool AppGlobal::eventFilter(QObject *target, QEvent *event) {
-    if (target == qApp->focusObject() &&
-            (target->metaObject()->className() == QStringLiteral("QQuickRootItem") ||
-             target->metaObject()->className() == QStringLiteral("QQuickWindowQmlImpl"))) {
+    // QQuickRootItem
+    if (target->metaObject()->className() == QStringLiteral("QQuickWindowQmlImpl")) {
         switch (event->type()) {
         case QEvent::KeyPress:
             if (static_cast<QKeyEvent*>(event)->isAutoRepeat()) return false;

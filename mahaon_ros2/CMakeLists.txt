@@ -20,9 +20,12 @@ if(UNIX)
     find_package(Boost REQUIRED CONFIG COMPONENTS system)
     find_package(ydlidar_sdk REQUIRED)
     find_package(OpenCV REQUIRED core imgproc highgui)
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(LIBCAMERA REQUIRED IMPORTED_TARGET libcamera)
 endif()
 
 add_subdirectory(bno085)
+add_subdirectory(TinyGPS++)
 
 include_directories(
     include
@@ -31,7 +34,10 @@ include_directories(
 
 add_executable(mahaon
     src/app_config.cpp
+    src/camera_csi.cpp
+    src/camera_usb.cpp
     src/controller.cpp
+    src/gps.cpp
     src/main.cpp
     src/laser_scan_matcher.cpp
     src/lidar_driver.cpp
@@ -42,12 +48,12 @@ add_executable(mahaon
     src/slam_launcher.cpp
     src/stateestimator.cpp
     src/rosbridge.cpp
-    src/videocapture.cpp
     src/webserversession.cpp
     src/webserver.cpp
 )
 
 target_link_libraries(mahaon PRIVATE bno085)
+target_link_libraries(mahaon PRIVATE TinyGPS++)
 
 if(WIN32)
     target_include_directories(mahaon PRIVATE
@@ -59,11 +65,14 @@ if(WIN32)
         D:/Programs/lib/fusioncore/fusioncore_core/include
         D:/Programs/lib/OpenCV-4.12.0/include
         D:/Programs/YDLidar-SDK
+        D:/Programs/lib/libcamera-0.8.0/include
+        D:/Programs/lib/rplidar_sdk/include
     )
     target_link_libraries(mahaon PRIVATE ws2_32 mswsock)
 elseif(UNIX)
-    # include_directories(${Boost_INCLUDE_DIR})
-    # target_link_libraries(hobot_sl PRIVATE ${Boost_INCLUDE_DIR})
+    target_include_directories(mahaon PRIVATE
+        /home/mes/rplidar_sdk/sdk/include
+    )
 
     target_link_libraries(mahaon PRIVATE
         # ${csm_TARGETS}
@@ -81,6 +90,9 @@ elseif(UNIX)
         ${tf2_geometry_msgs_TARGETS}
         ${YDLIDAR_SDK_LIBRARIES}
         ${OpenCV_LIBS}
+        PkgConfig::LIBCAMERA
+        "/usr/local/lib/libcsm-static.a"
+        "/home/mes/rplidar_sdk/output/Linux/Release/libsl_lidar_sdk.a"
     )
 
     install(TARGETS mahaon DESTINATION lib/${PROJECT_NAME})

@@ -8,24 +8,19 @@ CostmapWidget::CostmapWidget(QWidget *parent)
     : QWidget{parent}
     , m_start(NAN, NAN)
     , m_gridMap(std::make_shared<GridMap>(250, 200, 10.0))
-    , m_thetaStarPlanner(&m_costMap)
-    , m_navfnPlanner(m_gridMap->width(), m_gridMap->height())
+    // , m_navfnPlanner(m_gridMap->width(), m_gridMap->height())
+    , m_costMap(std::make_shared<CostMap>())
+    , m_navigator(m_costMap)
 {
     setMinimumSize(m_gridMap->width() * m_gridMap->resolution(), m_gridMap->height() * m_gridMap->resolution());
     resize(m_gridMap->width() * m_gridMap->resolution(), m_gridMap->height() * m_gridMap->resolution());
 
-    m_costMap.setGridMap(m_gridMap);
+    m_costMap->setGridMap(m_gridMap);
 }
 
 void CostmapWidget::calculateThetaStar() {
-    // QElapsedTimer t;
-    // t.start();
     if (std::isnan(m_start.x)) return;
-    m_path.clear();
-    ThetaStar planner(&m_costMap);
-    planner.setStartAndGoal(m_start, m_goal);
-    planner.generatePath(m_path);
-    // qDebug() << "time:" << t.elapsed();
+    m_navigator.planning(m_start, m_goal);
 }
 
 void CostmapWidget::paintEvent(QPaintEvent*) {
@@ -33,7 +28,7 @@ void CostmapWidget::paintEvent(QPaintEvent*) {
     painter.fillRect(0, 0, width(), height(), QColor(33, 40, 48));
 
     // отрисовка препятствий
-    auto cost = m_costMap.cost();
+    auto cost = m_costMap->cost();
     for (size_t i = 0; i < cost.size(); ++i) {
         painter.setPen(Qt::NoPen);
         if (cost.at(i) == CostMap::LETHAL_OBSTACLE) {
@@ -47,12 +42,13 @@ void CostmapWidget::paintEvent(QPaintEvent*) {
         int y = pos.y;
         painter.drawRect(QRectF(x - side / 2.0, y - side / 2.0, side, side));
     }
+    painter.setRenderHint(QPainter::Antialiasing);
     if (!std::isnan(m_start.x)) {
-        painter.setRenderHint(QPainter::Antialiasing);
         painter.setBrush(Qt::NoBrush);
         painter.setPen(QPen(Qt::green, 2.0));
-        for (size_t i = 1; i < m_path.size(); ++i) {
-            painter.drawLine(QPointF(m_path[i-1].x, m_path[i-1].y), QPointF(m_path[i].x, m_path[i].y));
+        for (size_t i = 1; i < m_navigator.path().size(); ++i) {
+            painter.drawLine(QPointF(m_navigator.path()[i-1].x, m_navigator.path()[i-1].y),
+                             QPointF(m_navigator.path()[i].x, m_navigator.path()[i].y));
         }
         // navfn
         // painter.setPen(QPen(Qt::red, 2.0));
@@ -67,28 +63,50 @@ void CostmapWidget::paintEvent(QPaintEvent*) {
         //     }
         // }
         // -----
-
         painter.setPen(QPen(QColor(255, 127, 0), 2.0));
         painter.setBrush(Qt::NoBrush);
+        if (!std::isnan(m_navigator.pos().x)) {
+            painter.drawLine(QPointF(m_navigator.pos().x, m_navigator.pos().y),
+                             QPointF(m_navigator.path().front().x, m_navigator.path().front().y));
+        }
         painter.drawLine(QPointF(m_start.x, m_start.y), QPointF(m_goal.x, m_goal.y));
+    }
+    if (!std::isnan(m_navigator.pos().x)) {
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(Qt::gray);
+        painter.drawEllipse(QPointF(m_navigator.pos().x, m_navigator.pos().y), 3, 3);
+
+        painter.setPen(QPen(Qt::gray, 2.0));
+        painter.setBrush(Qt::NoBrush);
+        painter.drawEllipse(QPointF(m_navigator.pos().x, m_navigator.pos().y),
+                            m_navigator.loockhead(), m_navigator.loockhead());
+    }
+    if (!std::isnan(m_navigator.X().x)) {
+        painter.setPen(QPen(Qt::black, 0.0));
+        painter.setBrush(Qt::red);
+        painter.drawEllipse(QPointF(m_navigator.X().x, m_navigator.X().y), 3, 3);
     }
 }
 
 void CostmapWidget::mousePressEvent(QMouseEvent *event) {
     if (event->buttons() & Qt::LeftButton) {
-        m_start = {event->position().x(), event->position().y()};
-        m_goal = {event->position().x(), event->position().y()};
-        m_path.clear();
-        // navfn
-        // auto start_cell_p = m_gridMap->worldToMap(event->position().x(), event->position().y());
-        // int start_cell[2] = {start_cell_p.x, start_cell_p.y};
-        // m_navfnPlanner.setStart(start_cell);
-        // ------
+        if (event->modifiers() & Qt::ControlModifier) {
+            m_navigator.setPos({event->position().x(), event->position().y()});
+        } else {
+            m_start = {event->position().x(), event->position().y()};
+            m_goal = {event->position().x(), event->position().y()};
+            m_navigator.path().clear();
+            // navfn
+            // auto start_cell_p = m_gridMap->worldToMap(event->position().x(), event->position().y());
+            // int start_cell[2] = {start_cell_p.x, start_cell_p.y};
+            // m_navfnPlanner.setStart(start_cell);
+            // ------
+        }
         repaint();
     }
     if (event->buttons() & Qt::RightButton) {
         m_gridMap->setCellInPos(event->position().x(), event->position().y(), 100);
-        m_costMap.updateCost();
+        m_costMap->updateCost();
         calculateThetaStar();
         repaint();
     }
@@ -96,20 +114,24 @@ void CostmapWidget::mousePressEvent(QMouseEvent *event) {
 
 void CostmapWidget::mouseMoveEvent(QMouseEvent *event) {
     if (event->buttons() & Qt::LeftButton) {
-        m_goal = {event->position().x(), event->position().y()};
-        calculateThetaStar();
-        // navfn
-        // m_navfnPlanner.setCostmap(m_costMap.cost().data());
-        // auto goal_cell_p = m_gridMap->worldToMap(event->position().x(), event->position().y());
-        // int goal_cell[2] = {goal_cell_p.x, goal_cell_p.y};
-        // m_navfnPlanner.setGoal(goal_cell);
-        // bool found = m_navfnPlanner.calcNavFnDijkstra([](){ return false; });
-        // -----
+        if (event->modifiers() & Qt::ControlModifier) {
+            m_navigator.setPos({event->position().x(), event->position().y()});
+        } else {
+            m_goal = {event->position().x(), event->position().y()};
+            calculateThetaStar();
+            // navfn
+            // m_navfnPlanner.setCostmap(m_costMap.cost().data());
+            // auto goal_cell_p = m_gridMap->worldToMap(event->position().x(), event->position().y());
+            // int goal_cell[2] = {goal_cell_p.x, goal_cell_p.y};
+            // m_navfnPlanner.setGoal(goal_cell);
+            // bool found = m_navfnPlanner.calcNavFnDijkstra([](){ return false; });
+            // -----
+        }
         repaint();
     }
     if (event->buttons() & Qt::RightButton) {
         m_gridMap->setCellInPos(event->position().x(), event->position().y(), 100);
-        m_costMap.updateCost();
+        m_costMap->updateCost();
         calculateThetaStar();
         repaint();
     }
@@ -120,7 +142,7 @@ void CostmapWidget::keyPressEvent(QKeyEvent *event) {
     case Qt::Key_Backspace:
     case Qt::Key_Delete:
         m_gridMap->setData(std::vector<int8_t>(m_gridMap->data().size(), 0));
-        m_costMap.updateCost();
+        m_costMap->updateCost();
         m_start.x = NAN;
         repaint();
         break;

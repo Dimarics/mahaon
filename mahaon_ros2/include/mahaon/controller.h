@@ -1,6 +1,9 @@
 #ifndef CONTROLLER_H
 #define CONTROLLER_H
 
+#include "mahaon/camera_csi.h"
+#include "mahaon/camera_usb.h"
+#include "mahaon/gps.h"
 #include "mahaon/laser_scan_matcher.h"
 #include "mahaon/lidar_driver.h"
 #include "mahaon/navigator.h"
@@ -9,7 +12,6 @@
 #include "mahaon/serialport.h"
 #include "mahaon/slam_launcher.h"
 #include "mahaon/stateestimator.h"
-#include "mahaon/videocapture.h"
 #include "mahaon/webserver.h"
 #include <boost/process/v2/process.hpp>
 #include <boost/asio/readable_pipe.hpp>
@@ -71,7 +73,9 @@ private:
     Navigator m_navigator;
     SlamLauncher m_slamLauncher;
     StateEstimator m_stateEstimator;
-    VideoCapture m_videoCapture;
+    CameraCSI m_camera;
+    CameraUSB m_tws;
+    GPS m_gps;
 };
 
 #endif // CONTROLLER_H

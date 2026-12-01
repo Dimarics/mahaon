@@ -3,12 +3,12 @@
 #include <boost/asio/detached.hpp>
 #include <iostream>
 
-SerialPort::SerialPort(boost::asio::io_context &io_context, const std::string &dev)
-    : m_isWriting(false), m_serialPort(io_context, dev)
+SerialPort::SerialPort(boost::asio::io_context &io_context, const std::string &device, uint32_t baudrate)
+    : m_isWriting(false), m_serialPort(io_context, device)
     , m_dataReceivedCallback([](const std::vector<uint8_t> &data){})
 {
     using asio_serial = boost::asio::serial_port;
-    m_serialPort.set_option(asio_serial::baud_rate(115200));
+    m_serialPort.set_option(asio_serial::baud_rate(baudrate));
     m_serialPort.set_option(asio_serial::character_size(8));
     m_serialPort.set_option(asio_serial::parity(asio_serial::parity::none));
     m_serialPort.set_option(asio_serial::stop_bits(asio_serial::stop_bits::one));

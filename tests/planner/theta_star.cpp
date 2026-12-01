@@ -24,7 +24,7 @@ ThetaStar::ThetaStar(CostMap *costmap)
     exp_node = new tree_node;
 }
 
-void ThetaStar::setStartAndGoal(const PointF &start, const PointF &goal)
+void ThetaStar::setStartAndGoal(const VecF &start, const VecF &goal)
 {
     auto mstart = costmap_->worldToMap(start);
     auto mgoal = costmap_->worldToMap(goal);
@@ -32,7 +32,7 @@ void ThetaStar::setStartAndGoal(const PointF &start, const PointF &goal)
     dst_ = mgoal;
 }
 
-bool ThetaStar::generatePath(std::vector<PointF> &raw_path/*, std::function<bool()> cancel_checker*/)
+bool ThetaStar::generatePath(std::vector<VecF> &raw_path/*, std::function<bool()> cancel_checker*/)
 {
     resetContainers();
     addToNodesData(index_generated_);
@@ -91,7 +91,7 @@ void ThetaStar::resetParent(tree_node *curr_data)
 void ThetaStar::setNeighbors(const tree_node *curr_data)
 {
     int mx, my;
-    tree_node * m_id = nullptr;
+    tree_node *m_id = nullptr;
     double g_cost, h_cost, cal_cost;
     
     for (int i = 0; i < how_many_corners; i++) {
@@ -137,9 +137,9 @@ void ThetaStar::setNeighbors(const tree_node *curr_data)
     }
 }
 
-void ThetaStar::backtrace(std::vector<PointF> &raw_points, const tree_node *curr_n) const
+void ThetaStar::backtrace(std::vector<VecF> &raw_points, const tree_node *curr_n) const
 {
-    std::vector<PointF> path_rev;
+    std::vector<VecF> path_rev;
     do {
         auto world = costmap_->mapToWorld(curr_n->x, curr_n->y);
         path_rev.push_back(world);

@@ -16,7 +16,7 @@
 #define NAV2_THETA_STAR_PLANNER__THETA_STAR_HPP_
 
 #include "costmap.h"
-#include "point.h"
+#include "vec.h"
 #include <cfloat>
 #include <cmath>
 #include <vector>
@@ -62,7 +62,7 @@ public:
     const int terminal_checking_interval = 5000;
     const bool use_final_approach_orientation = false;
 
-    Point src_{}, dst_{};
+    Vec src_{}, dst_{};
     // nav2_costmap_2d::Costmap2D * costmap_{};
     CostMap *costmap_;
     /// the x-directional and y-directional lengths of the map respectively
@@ -78,7 +78,7 @@ public:
    * @param raw_path is used to return the path obtained by executing the algorithm
    * @return true if a path is found, false if no path is found in between the start and goal pose
    */
-    bool generatePath(std::vector<PointF> &raw_path/*, std::function<bool()> cancel_checker*/);
+    bool generatePath(std::vector<VecF> &raw_path/*, std::function<bool()> cancel_checker*/);
 
     /**
    * @brief this function checks whether the cost of a point(cx, cy) on the costmap is less than or equal to the MAX_NON_OBSTACLE_COST
@@ -93,7 +93,7 @@ public:
     /**
    * @brief initialises the values of the start and goal points
    */
-    void setStartAndGoal(const PointF &start, const PointF &goal);
+    void setStartAndGoal(const VecF &start, const VecF &goal);
     // void setStartAndGoal( const geometry_msgs::msg::PoseStamped & start, const geometry_msgs::msg::PoseStamped & goal);
 
     /**
@@ -135,7 +135,7 @@ protected:
 
     // Parameters * params_;
 
-    const Point moves[8] = {{0, 1},
+    const VecF moves[8] = {{0, 1},
                               {0, -1},
                               {1, 0},
                               {-1, 0},
@@ -177,7 +177,7 @@ protected:
    * @param raw_points used to return the path  thus found
    * @param curr_id sends in the index of the goal coordinate, as stored in nodes_position
    */
-    void backtrace(std::vector<PointF> &raw_points, const tree_node *curr_n) const;
+    void backtrace(std::vector<VecF> &raw_points, const tree_node *curr_n) const;
 
     /**
    * @brief it is an overloaded function to ease the cost calculations while performing the LOS check

@@ -6,11 +6,13 @@
 Controller::Controller(boost::asio::io_context &io_context)
     : m_rosBridge(io_context)
     , m_webServer(io_context, 8081)
-    , m_motionController(io_context, "/dev/ttyAMA0")
+    , m_motionController(io_context, "/dev/ttyAMA0", 115200)
     , m_slamLauncher(io_context)
     , m_lidarDriver(io_context)
     , m_stateEstimator(io_context)
-    , m_videoCapture(io_context)
+    , m_camera("imx415")
+    , m_tws("/dev/tws", io_context)
+    , m_gps(io_context, "/dev/ttyAMA3")
 {
     // ros bridge
     m_rosBridge.onScanReceived([this](const sensor_msgs::msg::LaserScan::SharedPtr laser_scan) {
@@ -93,7 +95,7 @@ Controller::Controller(boost::asio::io_context &io_context)
             float lin_vel, ang_vel;
             reader >> lin_vel >> ang_vel;
             // std::cout << "[сontroller] lin_vel: " << lin_vel << ", ang_vel: " << ang_vel << std::endl;
-            if (m_navigator.goalReached()) m_navigator.setTwist(lin_vel, ang_vel);
+            if (m_navigator.goalReached()) m_navigator.setTwistPersent(lin_vel, ang_vel);
             break;
         }
         case MSG_ID_SET_WAYPOINT: {
@@ -195,7 +197,7 @@ Controller::Controller(boost::asio::io_context &io_context)
     });
 
     // lidar_driver
-    m_lidarDriver.onNewScanCallback([this](const std::shared_ptr<LaserScan> &scan) {
+    m_lidarDriver.onNewScanCallback([this](const std::shared_ptr<lidar::Scan> scan) {
         m_laserScanMatcher.newScan(scan);
     });
     m_lidarDriver.onNewResampledScanCallback([this](const sensor_msgs::msg::LaserScan::SharedPtr scan) {
@@ -232,12 +234,25 @@ Controller::Controller(boost::asio::io_context &io_context)
     // m_state estimator
     // m_stateEstimator.onPositionChanged(std::bind_front(&ROSbridge::publishTransform, &m_rosBridge));
 
-    // video capture
-    m_videoCapture.onFrameReceived([this](auto frame) {
+    // camera
+    m_camera.onFrameReceived([this](auto frame) {
+        // std::cout << "[camera] " << frame->rows << " " << frame->cols << std::endl;
         std::vector<uint8_t> buffer;
         cv::imencode(".jpg", *frame, buffer, {cv::IMWRITE_JPEG_QUALITY, 80});
         // std::cout << "[controller] frame size:" << buffer.size() << std::endl;
         m_webServer.sendCameraFrame(buffer);
+    });
+
+    // тепловизор
+    m_tws.onFrameReceived([this](auto frame) {
+        std::vector<uint8_t> buffer;
+        cv::imencode(".jpg", *frame, buffer, {cv::IMWRITE_JPEG_QUALITY, 100});
+        m_webServer.sendTwsFrame(buffer);
+    });
+
+    // gps
+    m_gps.onPositionChanged([this](double latitude, double longitude) {
+        m_webServer.send(MSG_ID_GLOBAL_POSITION_CHANGED, float(latitude), float(longitude));
     });
 }
 
@@ -254,7 +269,10 @@ void Controller::shutdown() {
     m_rosBridge.shutdown();
     m_webServer.shutdown();
     m_motionController.shutdown();
+    m_lidarDriver.shutdown();
     m_slamLauncher.shutdown();
     m_stateEstimator.shutdown();
-    m_videoCapture.shutdown();
+    m_camera.shutdown();
+    m_tws.shutdown();
+    m_gps.shutdown();
 }

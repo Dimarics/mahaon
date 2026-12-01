@@ -13,7 +13,7 @@ Navigator::Navigator()
 , m_planUpdateRequest([](const Position &goal){})
 {
     YAML::Node vehicle_config = app_config::params["vehicle"];
-    YAML::Node nav_config = app_config::params["vehicle"];
+    YAML::Node nav_config = app_config::params["navigation"];
     _robot_radius        = vehicle_config["robot_radius"].as<double>(0.15);
     _wheel_base          = vehicle_config["wheel_base"].as<double>(1.0);
     _wheel_d             = vehicle_config["wheel_d"].as<double>(1.0);
@@ -24,6 +24,7 @@ Navigator::Navigator()
     _influence_r         = nav_config["influence_radius"].as<double>(_robot_radius * 5.0);
     _safe_distance       = nav_config["safe_distance"].as<double>(_robot_radius * 1.1);
     _cost_scaling_factor = nav_config["cost_scaling_factor"].as<double>(8.0);
+    _obs_dir_weight      = nav_config["obs_dir_weight"].as<double>(0.6);
 
     _reach_distance      = nav_config["reach_distance"].as<double>(_robot_radius * 0.3);
     _kp_lin              = nav_config["kp_lin"].as<double>(1.0);
@@ -90,7 +91,7 @@ void Navigator::updateObstacles(const sensor_msgs::msg::LaserScan::SharedPtr &la
     // std::cout << "[navigator] path blocked: " << pathBlocked() << std::endl;
     if (std::chrono::duration_cast<std::chrono::milliseconds>
             (std::chrono::steady_clock::now() - m_timestamp).count() > 200 && pathBlocked()) {
-        std::cout << "[navigator] path blocked, replan..." << std::endl;
+        std::cout << "[navigator] path blocked, replanning..." << std::endl;
         m_timestamp = std::chrono::steady_clock::now();
         m_planUpdateRequest(m_waypoints.back());
         clearWaypoints();
@@ -127,8 +128,7 @@ void Navigator::setTwist(double lin_vel, double ang_vel) {
                 k_decel_min = 0.0;
                 break;
             }
-            double k_w = 0.8;
-            double w_dir = k_w + (1.0 - k_w) * (1.0 + c) / 2.0;
+            double w_dir = _obs_dir_weight + (1.0 - _obs_dir_weight) * (1.0 + c) / 2.0;
             double cost = 1.0 - std::clamp(std::exp(-_cost_scaling_factor * (range - _safe_distance)), 0.0, 1.0);
             double k_decel = 1.0 - w_dir * (1.0 - cost);
             k_decel_min = std::min(k_decel, k_decel_min);
@@ -140,8 +140,13 @@ void Navigator::setTwist(double lin_vel, double ang_vel) {
     double to_rpm = 60.0 / (M_PI * _wheel_d);
     int16_t left_motor_pwm = left_speed * to_rpm * _k_pwm;
     int16_t right_motor_pwm = right_speed * to_rpm * _k_pwm;
-    // std::cout << left_motor << " " << right_motor << std::endl;
     m_pwmChangedCallback(left_motor_pwm, right_motor_pwm);
+    std::cout << "[navigator] left pwm: " << left_motor_pwm << " | right pwm: " << right_motor_pwm << std::endl;
+}
+
+void Navigator::setTwistPersent(double lin_vel, double ang_vel) {
+    std::cout << "[navigator] lin per: " << lin_vel << " | ang per: " << ang_vel << std::endl;
+    setTwist(_max_lin_vel / 100.0 * lin_vel, _max_ang_vel / 100.0 * ang_vel);
 }
 
 double Navigator::angleDistance(double from, double to) {

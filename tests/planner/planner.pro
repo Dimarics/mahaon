@@ -15,7 +15,8 @@ SOURCES += \
     main.cpp \
     mainwindow.cpp \
     navfn.cpp \
-    theta_star/theta_star.cpp
+    navigator.cpp \
+    theta_star.cpp
 
 HEADERS += \
     costmap.h \
@@ -23,8 +24,9 @@ HEADERS += \
     gridmap.h \
     mainwindow.h \
     navfn.hpp \
-    point.h \
-    theta_star/theta_star.hpp
+    navigator.h \
+    theta_star.hpp \
+    vec.h
 
 FORMS += \
     mainwindow.ui
