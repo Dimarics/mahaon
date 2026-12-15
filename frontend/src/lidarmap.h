@@ -1,10 +1,10 @@
-#ifndef LIDARMAPVIEWER_H
-#define LIDARMAPVIEWER_H
+#ifndef LIDARMAP_H
+#define LIDARMAP_H
 
 #include <QQuickPaintedItem>
 #include <QWebSocket>
 
-class LidarMapViewer : public QQuickPaintedItem
+class LidarMap : public QQuickPaintedItem
 {
     Q_OBJECT
     QML_ELEMENT
@@ -15,7 +15,7 @@ class LidarMapViewer : public QQuickPaintedItem
     Q_PROPERTY(qreal zoom READ zoom WRITE setZoom NOTIFY zoomChanged)
 
 public:
-    LidarMapViewer(QQuickItem *parent = nullptr);
+    LidarMap(QQuickItem *parent = nullptr);
     inline void setKeepDevicePixelRatio(bool value) { m_keepDevicePixelRatio = value; update(); }
     inline bool keepDevicePixelRatio() const { return m_keepDevicePixelRatio; }
 
@@ -88,4 +88,4 @@ signals:
     void relativeChanged();
     void zoomChanged();
 };
-#endif // LIDARMAPVIEWER_H
+#endif // LIDARMAP_H

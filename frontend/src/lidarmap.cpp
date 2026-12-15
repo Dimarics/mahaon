@@ -1,18 +1,18 @@
-#include "lidarmapviewer.h"
+#include "lidarmap.h"
 #include "appglobal.h"
 #include "websocketinterface.h"
 #include <QPainter>
 #include <QTimer>
 #include <QQuickWindow>
 
-LidarMapViewer::LidarMapViewer(QQuickItem *parent)
+LidarMap::LidarMap(QQuickItem *parent)
     : QQuickPaintedItem(parent)
     , m_keepDevicePixelRatio(true)
     , m_scanVisible(false)
     , m_trajectoryVisible(false)
     , m_relative(false)
     , m_zoom(1.0)
-    , m_yaw(0)
+    , m_yaw(0.0)
     , m_currentPos(QPointF(0, 0))
     , m_targetPos(QPointF(NAN, NAN))
     , m_map {
@@ -60,6 +60,22 @@ LidarMapViewer::LidarMapViewer(QQuickItem *parent)
 
     //-------------------------------------------------------
     auto interface = qobject_cast<WebSocketInterface*>(AppGlobal::instance()->interface());
+    connect(interface, &WebSocketInterface::connectedChanged, this, [interface, this]() {
+        if (interface->connected()) {
+            // m_zoom = 1.0;
+            m_yaw = 0.0;
+            m_currentPos = QPointF(0, 0);
+            m_targetPos = QPointF(NAN, NAN);
+            m_map.width = 200;
+            m_map.height = 200;
+            m_map.origin_x = -10.0f;
+            m_map.origin_y = -10.0f;
+            m_map.resolution = 0.1f;
+            m_map.cell_pixel_size = 0.0;
+            m_map.data.clear();
+            update();
+        }
+    });
     // connect(interface, &WebSocketInterface::mapCellPositionChanged, this, [this](const QPoint cellPos) {
     //     m_currentCellPos = cellPos;
     //     m_trajectory << cellPos;
@@ -69,7 +85,11 @@ LidarMapViewer::LidarMapViewer(QQuickItem *parent)
         // qDebug() << yaw / M_PI * 180.0;
         m_yaw = yaw / M_PI * 180.0;
         m_currentPos = QPointF(x, y);
-        m_trajectory << QPointF(x, y);
+        QPointF delta(m_currentPos - m_trajectory.back());
+        if (!m_trajectory.isEmpty() &&
+                delta.x() * delta.x() + delta.y() * delta.y() >= m_map.resolution * m_map.resolution) {
+            m_trajectory << m_currentPos;
+        }
         update();
     });
     connect(interface, &WebSocketInterface::encPositionChanged, this, [this](float x, float y, float) {
@@ -91,9 +111,6 @@ LidarMapViewer::LidarMapViewer(QQuickItem *parent)
     });
 
     // ---------------------- Карта ----------------------
-    // m_map.origin_x = -4.28; m_map.origin_y = -5.78; m_map.resolution = 0.05; m_map.width = 208; m_map.height = 254;
-    // m_map.data.resize(m_map.width * m_map.height);
-    // for (auto &cell : m_map.data) cell = 0;
     connect(interface, &WebSocketInterface::mapUpdated, this,
             [this](uint32_t width, uint32_t height, float resolution,
             double ox, double oy, const QByteArray &cells_data) {
@@ -106,12 +123,13 @@ LidarMapViewer::LidarMapViewer(QQuickItem *parent)
         updateMapCellSize();
         update();
     });
-    connect(this, &LidarMapViewer::widthChanged, this, &LidarMapViewer::updateMapCellSize);
-    connect(this, &LidarMapViewer::heightChanged, this, &LidarMapViewer::updateMapCellSize);
+    connect(this, &LidarMap::widthChanged, this, &LidarMap::updateMapCellSize);
+    connect(this, &LidarMap::heightChanged, this, &LidarMap::updateMapCellSize);
     connect(interface, &WebSocketInterface::waypointsUpdated, this, [this](const QList<QPointF> &waypoints) {
         m_waypoints = {m_currentPos};
         m_waypoints << waypoints;
     });
+
     // ---------------------------------------------------
     connect(interface, &WebSocketInterface::lidarCovarianceChanged, this, [this](float a, float b, float phi) {
         // qDebug() << a << b << phi / M_PI * 180.0;
@@ -122,21 +140,21 @@ LidarMapViewer::LidarMapViewer(QQuickItem *parent)
     });
 }
 
-void LidarMapViewer::setScanVisible(bool visible) {
+void LidarMap::setScanVisible(bool visible) {
     if (m_scanVisible == visible) return;
     m_scanVisible = visible;
     emit scanVisibleChanged();
     update();
 }
 
-void LidarMapViewer::setTrajectoryVisible(bool visible) {
+void LidarMap::setTrajectoryVisible(bool visible) {
     if (m_trajectoryVisible == visible) return;
     m_trajectoryVisible = visible;
     emit trajectoryVisibleChanged();
     update();
 }
 
-void LidarMapViewer::clearTrajectory() {
+void LidarMap::clearTrajectory() {
     // if (m_trajectory.isEmpty()) return;
     m_trajectory.clear();
     m_encTrajectory.clear();
@@ -146,27 +164,27 @@ void LidarMapViewer::clearTrajectory() {
     update();
 }
 
-void LidarMapViewer::setWaypointsMovement(bool state) {
+void LidarMap::setWaypointsMovement(bool state) {
     if (m_waypointsMovement == state) return;
     m_waypointsMovement = state;
     if (!m_waypointsMovement) m_waypoints.clear();
     emit waypointsMovementChanged();
 }
 
-void LidarMapViewer::clearWaypoints() {
+void LidarMap::clearWaypoints() {
     m_targetPos = QPointF(NAN, NAN);
     m_waypoints.clear();
     update();
 }
 
-void LidarMapViewer::setRelative(bool relative) {
+void LidarMap::setRelative(bool relative) {
     if (m_relative == relative) return;
     m_relative = relative;
     emit relativeChanged();
     update();
 }
 
-void LidarMapViewer::setZoom(qreal zoom) {
+void LidarMap::setZoom(qreal zoom) {
     if (m_zoom == zoom) return;
     m_zoom = zoom;
     emit zoomChanged();
@@ -174,7 +192,7 @@ void LidarMapViewer::setZoom(qreal zoom) {
     update();
 }
 
-void LidarMapViewer::paint(QPainter *painter) {
+void LidarMap::paint(QPainter *painter) {
 
     if (m_keepDevicePixelRatio) {
         setTextureSize(QSize(width(), height()));
@@ -292,7 +310,7 @@ void LidarMapViewer::paint(QPainter *painter) {
     painter->drawPolygon(arrow);
 }
 
-void LidarMapViewer::mousePressEvent(QMouseEvent *event) {
+void LidarMap::mousePressEvent(QMouseEvent *event) {
     if (event->button() == Qt::LeftButton) {
         // const qreal map_ratio = qreal(m_map.height) / qreal(m_map.width);
         // const qreal widget_ratio = width() / height();
@@ -312,7 +330,7 @@ void LidarMapViewer::mousePressEvent(QMouseEvent *event) {
     }
 }
 
-void LidarMapViewer::updateMapCellSize() {
+void LidarMap::updateMapCellSize() {
     // size_x, size_y наоборот, так как карта повёрнута на 90 градусов
     const qreal map_ratio = qreal(m_map.height) / qreal(m_map.width);
     const qreal widget_ratio = width() / height();
