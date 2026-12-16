@@ -10,7 +10,6 @@ QT_END_NAMESPACE
 class MainWidget : public QWidget
 {
     Q_OBJECT
-    void setPoints();
 
 public:
     MainWidget(QWidget *parent = nullptr);
@@ -18,5 +17,13 @@ public:
 
 private:
     Ui::MainWidget *ui;
+    bool m_keepDevicePixelRatio = true;
+    qreal m_zoom = 1.0;
+    std::vector<QPointF> m_scanPoints;
+    void paintEvent(QPaintEvent*) override;
+    void wheelEvent(QWheelEvent*) override;
+
+public slots:
+    inline void setPoints(const std::vector<QPointF> &points) { m_scanPoints = points; repaint(); }
 };
 #endif // MAINWIDGET_H

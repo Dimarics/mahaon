@@ -1,4 +1,5 @@
 #include "lidar.h"
+#include "qdebug.h"
 #include "sl_lidar_driver.h"
 #include <iostream>
 
@@ -44,11 +45,10 @@ Lidar::Lidar() : m_running(true) {
         std::vector<sl::LidarScanMode> modes;
         drv->getAllSupportedScanModes(modes);
         sl::LidarScanMode used_mode;
-        drv->startScanExpress(false, modes[1].id, 0, &used_mode);
+        drv->startScanExpress(false, modes[0].id, 0, &used_mode);
         std::cout << "[lidar_driver] mode ID: " << used_mode.id << " | name: " << used_mode.scan_mode
                   << " | max distance: " << used_mode.max_distance << "m"
                   << " | us per sample: " << used_mode.us_per_sample << "us"<< std::endl;
-
 
         sl_lidar_response_measurement_node_hq_t nodes[8192];
         while (m_running) {
@@ -58,19 +58,18 @@ Lidar::Lidar() : m_running(true) {
             if (SL_IS_OK(opResult)) {
                 drv->ascendScanData(nodes, count); // сортируем точки по возрастанию угла
                 std::cout << "[lidar_driver] scan size: " << count << std::endl;
-
+                std::vector<QPointF> points(count);
                 for (size_t i = 0; i < count; ++i) {
                     // Перевод сырых значений в градусы и миллиметры
-                    float angleDeg = nodes[i].angle_z_q14 * 90.0f / 16384.0f;
-                    float distanceMm = nodes[i].dist_mm_q2 / 4.0f;
                     uint8_t quality = nodes[i].quality >> SL_LIDAR_RESP_MEASUREMENT_QUALITY_SHIFT;
+                    // qDebug() << quality;
+                    if (quality < 5) continue;
+                    qreal angle = nodes[i].angle_z_q14 * M_PI / 2.0 / 16384.0;
+                    qreal distance = nodes[i].dist_mm_q2 / 4.0 / 1000.0;
 
-                    // if (distanceMm > 0) {
-                    //     std::cout << "angle: " << angleDeg
-                    //               << " deg | distance: " << distanceMm
-                    //               << " mm | quality: " << (int)quality << "\n";
-                    // }
+                    points[i] = QPointF(distance * cos(angle), distance * sin(angle));
                 }
+                m_scanReceivedCallback(std::move(points));
             }
         }
 
