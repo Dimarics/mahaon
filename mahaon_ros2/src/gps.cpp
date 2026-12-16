@@ -1,5 +1,5 @@
 #include "mahaon/gps.h"
-#include <iostream>
+// #include <iostream>
 
 GPS::GPS(boost::asio::io_context &io_context, const std::string &device)
     : m_serialPort(io_context, device)
@@ -9,8 +9,12 @@ GPS::GPS(boost::asio::io_context &io_context, const std::string &device)
         // std::cout << std::string(data.begin(), data.end()) << std::endl;
         for (const uint8_t &c : data) {
             if (m_parser.encode(c)) {
-                // Данные обновлены, можно их использовать.
-                std::cout << "[GPS] sattelites: " << m_parser.satellites.value() << std::endl;
+                if (m_parser.satellites.isValid()) {
+                    // std::cout << "[GPS] sattelites: " << m_parser.satellites.value() << std::endl;
+                    m_satellitesChanged(m_parser.satellites.value());
+                } else {
+                    m_satellitesChanged(m_parser.satellites.value());
+                }
                 if (m_parser.location.isValid()) {
                     double latitude = m_parser.location.lat();
                     double longitude = m_parser.location.lng();

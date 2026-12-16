@@ -1,15 +1,15 @@
 #include "mahaon/controller.h"
-#include "mahaon/buf_datastream.h"
+#include "mahaon/mahaon.h"
 #include <boost/process/v2/stdio.hpp>
-#include <opencv2/imgcodecs.hpp>
+#include <filesystem>
 
 Controller::Controller(boost::asio::io_context &io_context)
     : m_rosBridge(io_context)
     , m_webServer(io_context, 8081)
     , m_motionController(io_context, "/dev/ttyAMA0", 115200)
-    , m_slamLauncher(io_context)
     , m_lidarDriver(io_context)
-    , m_stateEstimator(io_context)
+    , m_slamLauncher(io_context)
+    // , m_stateEstimator(io_context)
     , m_camera("imx415")
     , m_tws("/dev/tws", io_context)
     , m_gps(io_context, "/dev/ttyAMA3")
@@ -29,7 +29,7 @@ Controller::Controller(boost::asio::io_context &io_context)
         m_navigator.updateObstacles(laser_scan);
         // m_laserScanMatcher.newScan(laser_scan);
     });
-    m_rosBridge.onLaserOdomChanged(std::bind_front(&StateEstimator::setLaserOdom, &m_stateEstimator));
+    // m_rosBridge.onLaserOdomChanged(std::bind_front(&StateEstimator::setLaserOdom, &m_stateEstimator));
     m_rosBridge.onPositionChanged([this](double x, double y, double yaw) {
         m_pos.x = x;
         m_pos.y = y;
@@ -91,7 +91,7 @@ Controller::Controller(boost::asio::io_context &io_context)
             if (m_navigator.goalReached()) setMotorPwm(left_motor_val, right_motor_val);
             break;
         }
-        case MSG_ID_SET_MOTOR_SPEEDS: {
+        case MSG_ID_SET_SPEEDS: {
             float lin_vel, ang_vel;
             reader >> lin_vel >> ang_vel;
             // std::cout << "[сontroller] lin_vel: " << lin_vel << ", ang_vel: " << ang_vel << std::endl;
@@ -130,24 +130,50 @@ Controller::Controller(boost::asio::io_context &io_context)
             m_navigator.addWaypoint(target_x, target_y);
             break;
         }
-        case MSG_ID_CLEAR_WAYPOINTS: {
+        case MSG_ID_CLEAR_WAYPOINTS:
             m_navigator.clearWaypoints();
             break;
-        }
-        case MSG_ID_START_BUILDING_MAP: {
-            m_slamLauncher.start(SlamLauncher::MAPPING);
+        case MSG_ID_START_BUILDING_MAP:
+            // std::cout << "[сontroller] MSG_ID_START_BUILDING_MAP" << std::endl;
+            m_slamLauncher.start(SlamLauncher::MAPPING, m_pos.x, m_pos.y, m_pos.yaw);
+            break;
+        case MSG_ID_FINISH_BUILDING_MAP:
+            // std::cout << "[сontroller] MSG_ID_FINISH_BUILDING_MAP" << std::endl;
+            m_slamLauncher.finish();
+            break;
+        case MSG_ID_SAVE_MAP:
+            // std::cout << "[сontroller] MSG_ID_SAVE_MAP" << std::endl;
+            m_rosBridge.saveMap();
+            break;
+        case MSG_ID_CLEAR_MAP:
+            // std::cout << "[сontroller] MSG_ID_CLEAR_MAP" << std::endl;
+            m_slamLauncher.finish();
+            std::cout << "[сontroller] remove map: " << std::filesystem::remove(mahaon::map_dir + "map.data") << std::endl;
+            std::filesystem::remove(mahaon::map_dir + "map.posegraph");
+            mahaon::async_wait(io_context, [this] {
+                m_slamLauncher.start(SlamLauncher::MAPPING, m_pos.x, m_pos.y, m_pos.yaw);
+            }, [this]()->bool {
+                return !ddddm_slamLauncher.running();
+            }, 2000);
+            break;
+        case MSG_ID_SET_PLANNING: {
             break;
         }
-        case MSG_ID_FINISH_BUILDING_MAP: {
-            m_rosBridge.saveMap();
-            // std::this_thread::sleep_for(std::chrono::milliseconds(1000));
-            m_slamLauncher.finish();
+        case MSG_ID_SET_CAMERA_PROPERTY: {
+            uint8_t id;
+            reader >> id;
+            std::cout << "[controller] cam_prop: " << int(id);
+            if (id == 1) {
+                setCameraProperty(&m_camera, reader);
+            } else {
+                setCameraProperty(&m_tws, reader);
+            }
             break;
         }
         case MSG_ID_SET_IMU_WEIGHT: {
             float weight;
             reader >> weight;
-            m_stateEstimator.setImuWeight(weight);
+            // m_stateEstimator.setImuWeight(weight);
             break;
         }
         default:
@@ -235,22 +261,15 @@ Controller::Controller(boost::asio::io_context &io_context)
     // m_stateEstimator.onPositionChanged(std::bind_front(&ROSbridge::publishTransform, &m_rosBridge));
 
     // camera
-    m_camera.onFrameReceived([this](auto frame) {
-        // std::cout << "[camera] " << frame->rows << " " << frame->cols << std::endl;
-        std::vector<uint8_t> buffer;
-        cv::imencode(".jpg", *frame, buffer, {cv::IMWRITE_JPEG_QUALITY, 80});
-        // std::cout << "[controller] frame size:" << buffer.size() << std::endl;
-        m_webServer.sendCameraFrame(buffer);
-    });
+    m_camera.onFrameReceived(std::bind_front(&WebServer::sendCameraFrame, &m_webServer));
 
     // тепловизор
-    m_tws.onFrameReceived([this](auto frame) {
-        std::vector<uint8_t> buffer;
-        cv::imencode(".jpg", *frame, buffer, {cv::IMWRITE_JPEG_QUALITY, 100});
-        m_webServer.sendTwsFrame(buffer);
-    });
+    m_tws.onFrameReceived(std::bind_front(&WebServer::sendTwsFrame, &m_webServer));
 
     // gps
+    m_gps.onSatellitesChanged([this](uint8_t sattelites) {
+        m_webServer.send(MSG_ID_GPS_SATELLITES, sattelites);
+    });
     m_gps.onPositionChanged([this](double latitude, double longitude) {
         m_webServer.send(MSG_ID_GLOBAL_POSITION_CHANGED, float(latitude), float(longitude));
     });
@@ -271,8 +290,37 @@ void Controller::shutdown() {
     m_motionController.shutdown();
     m_lidarDriver.shutdown();
     m_slamLauncher.shutdown();
-    m_stateEstimator.shutdown();
     m_camera.shutdown();
     m_tws.shutdown();
     m_gps.shutdown();
+}
+
+template<typename T>
+void Controller::setCameraProperty(T *camera, BufReader<std::vector<uint8_t>> &reader) {
+    uint8_t property;
+    reader >> property;
+    std::cout << " " << int(property) << std::endl;
+    switch (property) {
+    case 1: {
+        uint16_t width;
+        uint16_t height;
+        reader >> width >> height;
+        camera->setResolution(width, height);
+        break;
+    }
+    case 2: {
+        uint8_t fps;
+        reader >> fps;
+        camera->setFps(fps);
+        break;
+    }
+    case 3: {
+        uint8_t quality;
+        reader >> quality;
+        camera->setQuality(quality);
+        break;
+    }
+    default:
+        break;
+    }
 }

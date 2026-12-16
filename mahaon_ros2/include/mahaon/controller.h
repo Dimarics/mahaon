@@ -1,6 +1,7 @@
 #ifndef CONTROLLER_H
 #define CONTROLLER_H
 
+#include "mahaon/buf_datastream.h"
 #include "mahaon/camera_csi.h"
 #include "mahaon/camera_usb.h"
 #include "mahaon/gps.h"
@@ -11,10 +12,9 @@
 #include "mahaon/rosbridge.h"
 #include "mahaon/serialport.h"
 #include "mahaon/slam_launcher.h"
-#include "mahaon/stateestimator.h"
+// #include "mahaon/stateestimator.h"
 #include "mahaon/webserver.h"
 #include <boost/process/v2/process.hpp>
-#include <boost/asio/readable_pipe.hpp>
 
 class Controller
 {
@@ -31,7 +31,7 @@ public:
         MSG_ID_SET_MOVE_PARAMS,
         MSG_ID_SET_MOTOR_PWM,
         MSG_ID_SET_MOTOR_SPEEDS,
-        MSG_ID_SET_SPEED,
+        MSG_ID_SET_SPEEDS,
         MSG_ID_SET_WAYPOINT,
         MSG_ID_ADD_WAYPOINT,
         MSG_ID_SET_WAYPOINTS,
@@ -42,14 +42,19 @@ public:
         MSG_ID_AUTOPILOT_DISABLE,
         MSG_ID_START_BUILDING_MAP,
         MSG_ID_FINISH_BUILDING_MAP,
+        MSG_ID_SAVE_MAP,
+        MSG_ID_CLEAR_MAP,
         MSG_ID_MAP_UPDATED,
         MSG_ID_MOWING_ENABLE,
         MSG_ID_MOWING_DISABLE,
+        MSG_ID_SET_PLANNING,
+        MSG_ID_SET_CAMERA_PROPERTY,
 
         // debug
         MSG_ID_ENC_CHANGED,
         MSG_ID_IMU_CHANGED,
         MSG_ID_LIDAR_COVARIANCE_CHANGED,
+        MSG_ID_GPS_SATELLITES,
         MSG_ID_SET_IMU_WEIGHT
     };
     struct Position {
@@ -63,19 +68,21 @@ public:
 
 private:
     Position m_pos;
-    boost::asio::io_context m_ioContext;
     ROSbridge m_rosBridge;
     WebServer m_webServer;
     SerialPort m_motionController;
     PacketAssembler m_motionControllerPacketAssembler;
     LidarDriver m_lidarDriver;
     LaserScanMatcher m_laserScanMatcher;
-    Navigator m_navigator;
     SlamLauncher m_slamLauncher;
-    StateEstimator m_stateEstimator;
+    Navigator m_navigator;
+    // StateEstimator m_stateEstimator;
     CameraCSI m_camera;
     CameraUSB m_tws;
     GPS m_gps;
+
+    template <typename T>
+    void setCameraProperty(T *camera, BufReader<std::vector<uint8_t>> &reader);
 };
 
 #endif // CONTROLLER_H

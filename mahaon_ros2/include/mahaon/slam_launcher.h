@@ -4,6 +4,7 @@
 #include <boost/asio/io_context.hpp>
 #include <boost/asio/awaitable.hpp>
 #include <boost/process/v2/process.hpp>
+#include <boost/asio/readable_pipe.hpp>
 
 class SlamLauncher
 {
@@ -13,16 +14,19 @@ public:
         LOCALIZATION
     };
     SlamLauncher(boost::asio::io_context &io_context);
-    void start(Mode mode);
+    void start(Mode mode, float x = 0.001f, float y = 0.001f, float yaw = 0.001f);
     void finish();
     void shutdown();
-    inline bool running() const { return (m_process && m_process->running()); }
+    // inline bool running() const { return (m_process && m_process->running()); }
+    inline bool running() const { return m_running; }
 
 private:
+    bool m_running;
+    pid_t m_pid;
     std::string m_slamLaunchFile;
-    std::string m_slamConfigurationFile;
     boost::asio::io_context &m_ioContext;
     boost::process::v2::process *m_process;
+    boost::asio::readable_pipe *m_pipe;
 
     boost::asio::awaitable<void> runSlam();
 };

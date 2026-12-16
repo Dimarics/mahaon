@@ -14,18 +14,27 @@ class CameraCSI
 public:
     CameraCSI(const std::string &model);
     ~CameraCSI();
+    void setFps(float fps);
+    void setResolution(uint width, uint height);
+    void setQuality(uint8_t quality);
+    void startCamera();
+    void stopCamera();
     void shutdown();
-    inline void onFrameReceived(const std::function<void (const std::shared_ptr<cv::Mat>)> &callback) {
+    inline void onFrameReceived(const std::function<void (const std::vector<uint8_t>&)> &callback) {
         m_frameReceivedCallback = callback;
     }
 
 private:
+    uint16_t m_width;
+    uint16_t m_height;
+    float m_fps;
+    uint8_t m_quality;
     libcamera::CameraManager m_cameraManager;
     std::shared_ptr<libcamera::Camera> m_camera;
     libcamera::FrameBufferAllocator *m_allocator;
     libcamera::Stream *m_stream;
     std::unique_ptr<libcamera::Request> m_request;
-    std::function<void (const std::shared_ptr<cv::Mat>)> m_frameReceivedCallback;
+    std::function<void (const std::vector<uint8_t>&)> m_frameReceivedCallback;
 };
 
 #endif // CAMERA_CSI_H

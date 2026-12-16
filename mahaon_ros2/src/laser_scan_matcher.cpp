@@ -42,6 +42,19 @@ LaserScanMatcher::LaserScanMatcher()
 }
 
 void LaserScanMatcher::newScan(const std::shared_ptr<lidar::Scan> &scan) {
+    // проверка на валидность
+    int quality = 50;
+    int valid_count = 0;
+    for (auto &point : scan->points) {
+        if (point.range >= scan->range_min && point.range <= scan->range_max) {
+            ++valid_count;
+        }
+    }
+    if (float(valid_count) / float(scan->points.size()) < float(quality) / 100.f) {
+        std::cerr << "[laser_scan_matcher] недостатчно валидных точек" << std::endl;
+        return;
+    }
+
     if (!m_initialized) {
         m_initialized = true;
         m_sm_params.min_reading = scan->range_min;
@@ -158,7 +171,7 @@ void LaserScanMatcher::laserScanToLDP(const std::shared_ptr<lidar::Scan> &scan, 
 
     for (unsigned int i = 0; i < n; i++) {
         double r = scan->points[i].range;
-        if (r > scan->range_min && r < scan->range_max) {
+        if (r >= scan->range_min && r <= scan->range_max) {
             ldp->valid[i] = true;
             ldp->readings[i] = r;
         } else {

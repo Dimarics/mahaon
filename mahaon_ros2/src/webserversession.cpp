@@ -1,19 +1,15 @@
 #include "mahaon/webserversession.h"
 #include <iostream>
 
-// WebServerSession::WebServerSession(tcp::socket&& socket, const http::request<http::empty_body> &request)
 WebServerSession::WebServerSession(tcp::socket&& socket)
     : m_isWriting(false)
+    , m_bufferSize(0)
+    , m_maxBufferSize(300'000)
     , m_socket(std::move(socket))
-    // , m_request(request)
     , m_onCloseCallback([](const std::shared_ptr<WebServerSession> session){ session->close(); })
     , m_messageReceivedCallback([](std::vector<uint8_t>&&){})
 {
 }
-
-// WebServerSession::~WebServerSession() {
-//     std::cout << "[WebServerSession] delete" << std::endl;
-// }
 
 void WebServerSession::run() {
     net::co_spawn(m_socket.get_executor(), [self = shared_from_this()]()->net::awaitable<void> {
@@ -60,23 +56,17 @@ net::awaitable<void> WebServerSession::start() {
         m_stream->set_option(websocket::stream_base::timeout::suggested(beast::role_type::server));
         co_await m_stream->async_accept(request, net::use_awaitable);
         net::co_spawn(m_stream->get_executor(), read_loop(), net::detached);
-        // std::cout << "[WebServerSession] start read" << std::endl;
     } catch (const std::exception& e) {
         std::cout << "[WebServerSession] handshake failed" << std::endl;
         m_onCloseCallback(shared_from_this());
     }
 }
 
-// void WebServerSession::send(beast::flat_buffer data) {
-//     m_queue.push(std::move(data));
-//     if (!m_isWriting) {
-//         m_isWriting = true;
-//         net::co_spawn(m_stream.get_executor(), write_loop(), net::detached);
-//     }
-// }
-
 void WebServerSession::send(std::vector<uint8_t> data) {
+    m_bufferSize += data.size();
     m_queue.push(std::move(data));
+    // std::cout << "[WebServerSession] buffer size: " << m_bufferSize << std::endl;
+    if (m_bufferSize > m_maxBufferSize) return;
     if (!m_isWriting) {
         m_isWriting = true;
         net::co_spawn(m_stream->get_executor(), do_write(), net::detached);
@@ -106,7 +96,6 @@ net::awaitable<void> WebServerSession::read_loop() {
             const uint8_t *buf_ptr = static_cast<const uint8_t*>(buffer.data().data());
             std::vector<uint8_t> msg(buf_ptr, buf_ptr + buffer.data().size());
             m_messageReceivedCallback(std::move(msg));
-
             buffer.consume(buffer.size());
         }
     } catch (const std::exception& e) {
@@ -121,17 +110,13 @@ net::awaitable<void> WebServerSession::do_write() {
         while (!m_queue.empty()) {
             std::vector<uint8_t> msg = std::move(m_queue.front());
 
-            // std::cout << "msg: ";
-            // for (auto &byte : msg) std::cout << byte;
-            // std::cout << std::endl;
-
             co_await m_stream->async_write(net::buffer(msg), net::use_awaitable);
             // std::cout << "отправлено, в очереди: " << m_queue.size() << std::endl;
+            m_bufferSize -= msg.size();
             m_queue.pop();
         }
         m_isWriting = false;
     } catch (const std::exception& e) {
         std::cout << "[WebServerSession] write failed" << std::endl;
-        // on_close(shared_from_this());
     }
 }

@@ -46,10 +46,10 @@ public:
         (writer << ... << args);
         send(buffer);
     }
-    void sendCameraFrame(const std::vector<uint8_t> buffer) {
+    void sendCameraFrame(const std::vector<uint8_t> &buffer) {
         for (auto &session : m_cameraSessions) session->send(buffer);
     }
-    void sendTwsFrame(const std::vector<uint8_t> buffer) {
+    void sendTwsFrame(const std::vector<uint8_t> &buffer) {
         for (auto &session : m_twsSessions) session->send(buffer);
     }
     void onMessageReceived(const std::function<void(std::vector<uint8_t>&&)> &callback);

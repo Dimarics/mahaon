@@ -2,6 +2,8 @@
 #include "mahaon/rosbridge.h"
 #include <iostream>
 
+/// Похоже, где-то ошибка
+
 StateEstimator::StateEstimator(boost::asio::io_context &io_context)
     : m_pose {0, 0, 0}
     , m_imuWeight(0.f)

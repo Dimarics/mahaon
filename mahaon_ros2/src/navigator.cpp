@@ -1,5 +1,5 @@
 #include "mahaon/navigator.h"
-#include "mahaon/app_config.h"
+#include "mahaon/mahaon.h"
 #include <algorithm>
 #include <cmath>
 #include <iostream>
@@ -9,11 +9,11 @@ Navigator::Navigator()
     , m_pos{0, 0, 0}
     , m_laserScan(nullptr)
     , m_pwmChangedCallback([](int32_t, int32_t){})
-, m_waypointsChanged([](const std::deque<Position>&){})
-, m_planUpdateRequest([](const Position &goal){})
+    , m_waypointsChanged([](const std::deque<Position>&){})
+    , m_planUpdateRequest([](const Position &goal){})
 {
-    YAML::Node vehicle_config = app_config::params["vehicle"];
-    YAML::Node nav_config = app_config::params["navigation"];
+    YAML::Node vehicle_config = mahaon::params["vehicle"];
+    YAML::Node nav_config = mahaon::params["navigation"];
     _robot_radius        = vehicle_config["robot_radius"].as<double>(0.15);
     _wheel_base          = vehicle_config["wheel_base"].as<double>(1.0);
     _wheel_d             = vehicle_config["wheel_d"].as<double>(1.0);
@@ -89,12 +89,12 @@ void Navigator::updateObstacles(const sensor_msgs::msg::LaserScan::SharedPtr &la
     //           << std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - m_timestamp)
     //           << std::endl;
     // std::cout << "[navigator] path blocked: " << pathBlocked() << std::endl;
-    if (std::chrono::duration_cast<std::chrono::milliseconds>
+    if (!m_planning && std::chrono::duration_cast<std::chrono::milliseconds>
             (std::chrono::steady_clock::now() - m_timestamp).count() > 200 && pathBlocked()) {
         std::cout << "[navigator] path blocked, replanning..." << std::endl;
         m_timestamp = std::chrono::steady_clock::now();
         m_planUpdateRequest(m_waypoints.back());
-        clearWaypoints();
+        // clearWaypoints();
     }
 }
 
@@ -129,8 +129,8 @@ void Navigator::setTwist(double lin_vel, double ang_vel) {
                 break;
             }
             double w_dir = _obs_dir_weight + (1.0 - _obs_dir_weight) * (1.0 + c) / 2.0;
-            double cost = 1.0 - std::clamp(std::exp(-_cost_scaling_factor * (range - _safe_distance)), 0.0, 1.0);
-            double k_decel = 1.0 - w_dir * (1.0 - cost);
+            double cost = std::clamp(std::exp(-_cost_scaling_factor * (range - _safe_distance)), 0.0, 1.0);
+            double k_decel = 1.0 - w_dir * cost;
             k_decel_min = std::min(k_decel, k_decel_min);
         }
         lin_vel *= k_decel_min;
@@ -141,11 +141,11 @@ void Navigator::setTwist(double lin_vel, double ang_vel) {
     int16_t left_motor_pwm = left_speed * to_rpm * _k_pwm;
     int16_t right_motor_pwm = right_speed * to_rpm * _k_pwm;
     m_pwmChangedCallback(left_motor_pwm, right_motor_pwm);
-    std::cout << "[navigator] left pwm: " << left_motor_pwm << " | right pwm: " << right_motor_pwm << std::endl;
+    // std::cout << "[navigator] left pwm: " << left_motor_pwm << " | right pwm: " << right_motor_pwm << std::endl;
 }
 
 void Navigator::setTwistPersent(double lin_vel, double ang_vel) {
-    std::cout << "[navigator] lin per: " << lin_vel << " | ang per: " << ang_vel << std::endl;
+    // std::cout << "[navigator] lin per: " << lin_vel << " | ang per: " << ang_vel << std::endl;
     setTwist(_max_lin_vel / 100.0 * lin_vel, _max_ang_vel / 100.0 * ang_vel);
 }
 
@@ -254,7 +254,7 @@ bool Navigator::lineBlocked(const VecF &from, const VecF &to) {
 
 bool Navigator::pathBlocked() {
     if (m_waypoints.empty()) return false;
-    if (lineBlocked({m_pos.y, m_pos.x}, {m_waypoints[0].x, m_waypoints[0].y})) {
+    if (lineBlocked({m_pos.x, m_pos.y}, {m_waypoints[0].x, m_waypoints[0].y})) {
         return true;
     }
     for (size_t i = 1; i < m_waypoints.size(); ++i) {
@@ -267,22 +267,32 @@ bool Navigator::pathBlocked() {
 
 void Navigator::moveToPoint() {
     // находим пересечение пути с окружностью радиусом loockhead
-    // for (double loockhead = _loockhead; loockhead >= _reach_distance; loockhead /= 2.0) {
-    //     VecF X(NAN, NAN);
-    //     lineIntersectsCircle({m_pos.y, m_pos.x}, {m_waypoints[0].x, m_waypoints[0].y}, {m_pos.y, m_pos.x}, loockhead, &X);
-    //     if (!std::isnan(X.x)) {
-    //         m_waypoints.push_front({X.x, X.y, 0});
-    //     }
-    //     for (size_t i = 1; i < m_waypoints.size(); ++i) {
-    //         lineIntersectsCircle({m_waypoints[i-1].y, m_waypoints[i-1].x}, {m_waypoints[i].x, m_waypoints[i].y}, {m_pos.y, m_pos.x}, loockhead, &X);
-    //         if (!std::isnan(X.x)) {
-    //             m_waypoints.erase(m_waypoints.begin(), m_waypoints.begin() + i - 1);
-    //             m_waypoints[i-1].x = X.x;
-    //             m_waypoints[i-1].y = X.y;
-    //             break;
-    //         }
-    //     }
-    // }
+    /*
+    VecF X(NAN, NAN);
+    for (double loockhead = _loockhead; loockhead >= _reach_distance && std::isnan(X.x); loockhead /= 2.0) {
+        if (!m_waypoints.empty()) {
+            // ищем пересечение loockhead линии от текущей позиции до первой точки
+            lineIntersectsCircle({m_pos.x, m_pos.y}, {m_waypoints[0].x, m_waypoints[0].y}, {m_pos.x, m_pos.y}, loockhead, &X);
+            if (!std::isnan(X.x) && !lineBlocked({m_pos.x, m_pos.y}, X)) {
+                m_waypoints[0].x = X.x;
+                m_waypoints[0].y = X.y;
+                break;
+            }
+        }
+        // ищем пересечение loockhead с отрезком пути
+        for (size_t i = 1; i < m_waypoints.size(); ++i) {
+            lineIntersectsCircle({m_waypoints[i-1].x, m_waypoints[i-1].y}, {m_waypoints[i].x, m_waypoints[i].y}, {m_pos.x, m_pos.y}, loockhead, &X);
+            if (!std::isnan(X.x) && !lineBlocked({m_pos.x, m_pos.y}, X)) {
+                m_waypoints.erase(m_waypoints.begin(), m_waypoints.begin() + i-1);
+                m_waypoints[0].x = X.x;
+                m_waypoints[0].y = X.y;
+                break;
+            }
+        }
+    }
+    */
+
+    // loockhead();
 
     const double dx = m_waypoints.front().x - m_pos.x;
     const double dy = m_waypoints.front().y - m_pos.y;
@@ -328,4 +338,34 @@ void Navigator::moveToPoint() {
 
     // m_twistChangedCallback(lin_vel, ang_vel);
     setTwist(lin_vel, ang_vel);
+}
+
+void Navigator::loockhead() {
+    double loockhead = _loockhead;
+    while (loockhead >= _reach_distance && !m_waypoints.empty()) {
+        VecF pos = {m_pos.x, m_pos.y};
+        VecF front = {m_waypoints.front().x, m_waypoints.front().y};
+        // ищем пересечение loockhead линии от текущей позиции до первой точки
+        double frontDistSq = pos.distSq(front);
+        if (frontDistSq >= loockhead * loockhead) {
+            VecF X = pos + (front - pos) * sqrt(loockhead * loockhead / frontDistSq);
+            if (!lineBlocked(pos, X)) {
+                m_waypoints[0].x = X.x;
+                m_waypoints[0].y = X.y;
+                return;
+            }
+        }
+        // ищем пересечение loockhead с отрезком пути
+        for (size_t i = 1; i < m_waypoints.size(); ++i) {
+            VecF X(NAN, NAN);
+            lineIntersectsCircle({m_waypoints[i-1].x, m_waypoints[i-1].y}, {m_waypoints[i].x, m_waypoints[i].y}, pos, loockhead, &X);
+            if (!std::isnan(X.x) && !lineBlocked(pos, X)) {
+                m_waypoints.erase(m_waypoints.begin(), m_waypoints.begin() + i-1);
+                m_waypoints[0].x = X.x;
+                m_waypoints[0].y = X.y;
+                return;
+            }
+        }
+        loockhead *= 0.8;
+    }
 }

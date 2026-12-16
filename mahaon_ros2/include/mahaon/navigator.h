@@ -27,6 +27,8 @@ public:
     void setTwist(double lin_vel, double ang_vel);
     void setTwistPersent(double lin_vel, double ang_vel);
 
+    inline void setPlanning(bool planning) { m_planning = planning; }
+
     inline bool goalReached() { return m_goalReached; }
     // inline void onTwistChanged(const std::function<void (double, double)> &callback) {
     //     m_twistChangedCallback = callback;
@@ -61,6 +63,7 @@ private:
     double _loockhead;
 
     bool m_goalReached;
+    bool m_planning;
     Position m_pos;
     // Position m_targetPos;
     std::deque<Position> m_waypoints;
@@ -78,6 +81,7 @@ private:
     bool lineBlocked(const VecF& from, const VecF& to);
     bool pathBlocked();
     void moveToPoint();
+    void loockhead();
 };
 
 #endif // NAVIGATOR_H

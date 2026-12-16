@@ -15,11 +15,12 @@ if(UNIX)
     find_package(tf2 REQUIRED)
     find_package(tf2_geometry_msgs REQUIRED)
     find_package(tf2_ros REQUIRED)
-    find_package(fusioncore_core REQUIRED)
+    # find_package(fusioncore_core REQUIRED)
     find_package(slam_toolbox REQUIRED)
     find_package(Boost REQUIRED CONFIG COMPONENTS system)
     find_package(ydlidar_sdk REQUIRED)
     find_package(OpenCV REQUIRED core imgproc highgui)
+    # find_package(OpenCV REQUIRED core imgproc imgcodecs videoio)
     find_package(PkgConfig REQUIRED)
     pkg_check_modules(LIBCAMERA REQUIRED IMPORTED_TARGET libcamera)
 endif()
@@ -33,7 +34,7 @@ include_directories(
 )
 
 add_executable(mahaon
-    src/app_config.cpp
+    src/mahaon.cpp
     src/camera_csi.cpp
     src/camera_usb.cpp
     src/controller.cpp
@@ -46,7 +47,7 @@ add_executable(mahaon
     src/packetassembler.cpp
     src/serialport.cpp
     src/slam_launcher.cpp
-    src/stateestimator.cpp
+    # src/stateestimator.cpp
     src/rosbridge.cpp
     src/webserversession.cpp
     src/webserver.cpp
@@ -76,7 +77,6 @@ elseif(UNIX)
 
     target_link_libraries(mahaon PRIVATE
         # ${csm_TARGETS}
-        "/usr/local/lib/libcsm-static.a"
         ${ament_index_cpp_TARGETS}
         ${fusioncore_core_TARGETS}
         ${nav_msgs_TARGETS}
@@ -92,7 +92,7 @@ elseif(UNIX)
         ${OpenCV_LIBS}
         PkgConfig::LIBCAMERA
         "/usr/local/lib/libcsm-static.a"
-        "/home/mes/rplidar_sdk/output/Linux/Release/libsl_lidar_sdk.a"
+        # "/home/mes/rplidar_sdk/output/Linux/Release/libsl_lidar_sdk.a"
     )
 
     install(TARGETS mahaon DESTINATION lib/${PROJECT_NAME})

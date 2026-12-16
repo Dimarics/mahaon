@@ -1,5 +1,5 @@
 #include "mahaon/lidar_driver.h"
-#include "mahaon/app_config.h"
+#include "mahaon/mahaon.h"
 #include <boost/asio/post.hpp>
 #include <rclcpp/time.hpp>
 // #include <sl_lidar_driver.h>
@@ -171,7 +171,7 @@ LidarDriver::LidarDriver(boost::asio::io_context &io_context)
 
 
     m_thread = std::thread([&io_context, this]() {
-        YAML::Node config = app_config::params["lidar_driver"];
+        YAML::Node config = mahaon::params["lidar_driver"];
         if (!config) {
             std::cout << "[lidar_driver] конфигурация лидара не найдена" << std::endl;
             return;

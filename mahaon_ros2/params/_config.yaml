@@ -1,15 +1,16 @@
 vehicle:
-  robot_radius: 0.15 # 1.6
-  wheel_base: 0.16 # 1.0
-  wheel_d: 0.066 # 0.16
-  max_linear_velocity: 0.15 # 1.0 # м/с
-  max_angular_velocity: 60  # 30 # °/с
-  k_pwm: 68.27 #
+  robot_radius: 0.8
+  wheel_base: 1.02
+  wheel_d: 0.16
+  max_linear_velocity: 2.0 # м/с
+  max_angular_velocity: 200 # °/с
+  k_pwm: 1.0 #280 rpm
 
 navigation:
-  safe_distance: 0.20 # 2.0
-  kp_lin: 1.0
-  kp_ang: 1.0
+  obs_dir_weight: 0.2
+  safe_distance: 1.3
+  kp_lin: 10.0
+  kp_ang: 5.0
   max_angle_error: 20
 
 lidar_driver:
@@ -26,8 +27,8 @@ lidar_driver:
   isSingleChannel: true
   intensity: false
   support_motor_dtr: false
-  angle_min: -180.0
-  angle_max: 180.0
+  angle_min: -135.0
+  angle_max: 135.0
   range_min: 0.12
   range_max: 8.0
   frequency: 10.0
