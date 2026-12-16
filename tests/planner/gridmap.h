@@ -11,6 +11,9 @@ public:
     GridMap(uint32_t width, uint32_t height, double resolution = 1.0, double origin_x = 0.0, double origin_y = 0.0) :
         m_width(width), m_height(height), m_resolution(resolution), m_originX(origin_x), m_originY(origin_y),
         m_data(width * height, 0) {
+        // for (size_t i = 0; i < width * height; ++i) {
+        //     m_data[i] = i % 2 ? 0 : 100;
+        // }
     }
 
     inline uint32_t width() const { return m_width; }
@@ -21,11 +24,11 @@ public:
     inline std::vector<int8_t> &data() { return m_data; }
 
     Vec worldToMap(double wx, double wy) const {
-        int x = int(wx - m_originX) / m_resolution;
-        int y = int(wy - m_originY) / m_resolution;
+        int x = (wx - m_originX) / m_resolution;
+        int y = (wy - m_originY) / m_resolution;
         return {x, y};
     }
-    Vec worldToMap(const Vec &p) const {
+    Vec worldToMap(const VecF &p) const {
         return worldToMap(p.x, p.y);
     }
     VecF mapToWorld(int mx, int my) const {
@@ -48,9 +51,9 @@ public:
 
     inline void setData(const std::vector<int8_t> &data) { m_data = data; }
     void setCellInPos(double x, double y, int8_t value) {
-        setCellInPos(Vec(x, y), value);
+        setCellInPos(VecF(x, y), value);
     }
-    void setCellInPos(const Vec &point, int8_t value) {
+    void setCellInPos(const VecF &point, int8_t value) {
         auto grid_pos = worldToMap(point);
         m_data[int(grid_pos.x) + int(grid_pos.y) * m_width] = value;
     }

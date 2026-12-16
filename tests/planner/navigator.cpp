@@ -1,5 +1,7 @@
 #include "navigator.h"
+#include "config.h"
 #include "qdebug.h"
+#include "qelapsedtimer.h"
 #include "theta_star.hpp"
 
 Navigator::Navigator(std::shared_ptr<CostMap> costmap)
@@ -12,27 +14,13 @@ Navigator::Navigator(std::shared_ptr<CostMap> costmap)
 
 void Navigator::setPos(const VecF &pos) {
     m_pos = pos;
-    for (double loockhead = _loockhead; loockhead >= _reach_distance; loockhead /= 2.0) {
-        VecF X(NAN, NAN);
-        // ищем пересечение loockhead линии от текущей позиции до первой точки
-        lineIntersectsCircle({m_pos.x, m_pos.y}, {m_waypoints[0].x, m_waypoints[0].y}, {m_pos.x, m_pos.y}, loockhead, &X);
-        if (!std::isnan(X.x)) {
-            m_waypoints[0].x = X.x;
-            m_waypoints[0].y = X.y;
-            m_X = X;
-            break;
-        }
-        // ищем пересечение loockhead с отрезком пути
-        for (size_t i = 1; i < m_waypoints.size(); ++i) {
-            lineIntersectsCircle({m_waypoints[i-1].x, m_waypoints[i-1].y}, {m_waypoints[i].x, m_waypoints[i].y}, {m_pos.x, m_pos.y}, loockhead, &X);
-            if (!std::isnan(X.x)) {
-                m_waypoints.erase(m_waypoints.begin(), m_waypoints.begin() + i);
-                m_waypoints.push_front(X);
-                m_X = X;
-                break;
-            }
-        }
-        if (!std::isnan(X.x)) break;
+    if (pathBlocked()) {
+        qDebug() << "path blocked";
+        planning(m_pos, m_waypoints.back());
+    }
+    loockhead();
+    if (!m_waypoints.empty() && m_waypoints[0].distSq(m_pos) <= _reach_distance * _reach_distance) {
+        m_waypoints.pop_front();
     }
 }
 
@@ -43,6 +31,51 @@ void Navigator::planning(const VecF &start, const VecF &goal) {
     planner.generatePath(waypoints);
     // m_path = std::deque<VecF>(path.begin(), path.end());
     m_waypoints = std::deque<VecF>(waypoints.begin(), waypoints.end());
+}
+
+bool Navigator::pathBlocked() {
+    if (m_waypoints.empty()) return false;
+    if (lineBlocked({m_pos.x, m_pos.y}, {m_waypoints[0].x, m_waypoints[0].y})) {
+        return true;
+    }
+    for (size_t i = 1; i < m_waypoints.size(); ++i) {
+        if (lineBlocked({m_waypoints[i-1].x, m_waypoints[i-1].y}, {m_waypoints[i].x, m_waypoints[i].y})) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void Navigator::loockhead() {
+    double loockhead = _loockhead;
+    while (loockhead >= _reach_distance && !m_waypoints.empty()) {
+        VecF pos = {m_pos.x, m_pos.y};
+        VecF front = {m_waypoints.front().x, m_waypoints.front().y};
+        // ищем пересечение loockhead линии от текущей позиции до первой точки
+        double frontDistSq = pos.distSq(front);
+        if (frontDistSq >= loockhead * loockhead) {
+            VecF X = pos + (front - pos) * sqrt(loockhead * loockhead / frontDistSq);
+            if (!lineBlocked(pos, X)) {
+                m_waypoints[0].x = X.x;
+                m_waypoints[0].y = X.y;
+                m_X = X;
+                return;
+            }
+        }
+        // ищем пересечение loockhead с отрезком пути
+        for (size_t i = 1; i < m_waypoints.size(); ++i) {
+            VecF X(NAN, NAN);
+            lineIntersectsCircle({m_waypoints[i-1].x, m_waypoints[i-1].y}, {m_waypoints[i].x, m_waypoints[i].y}, pos, loockhead, &X);
+            if (!std::isnan(X.x) && !lineBlocked(pos, X)) {
+                m_waypoints.erase(m_waypoints.begin(), m_waypoints.begin() + i-1);
+                m_waypoints[0].x = X.x;
+                m_waypoints[0].y = X.y;
+                m_X = X;
+                return;
+            }
+        }
+        loockhead *= 0.8;
+    }
 }
 
 bool Navigator::lineIntersectsCircle(const VecF &A, const VecF &B, const VecF &O, double R, VecF *X) {
@@ -117,4 +150,36 @@ bool Navigator::lineIntersectsCircle(const VecF &A, const VecF &B, const VecF &O
     }
     *X = A + AB * t;
     return true;
+}
+
+bool Navigator::lineBlocked(const VecF &from, const VecF &to) {
+    VecF u = (to - from).norm();
+    for (size_t i = 0; i < m_costmap->gridMap()->data().size(); ++i) {
+        if (m_costmap->gridMap()->data()[i] == 100) {
+            VecF o = m_costmap->gridMap()->indexToWorld(i);
+            VecF n = VecF(o.x - m_pos.x, o.y - m_pos.y).norm();
+            double c = n.dot(u);
+            if (c > 0 && lineIntersectsCircle(from, to, o, _safe_distance * 1.4)) {
+                return true;
+            }
+        }
+    }
+    return false;
+
+    // VecF u = (to - from).norm();
+    // for (size_t i = 0; i < m_laserScan->ranges.size(); ++i) {
+    //     double range = m_laserScan->ranges[i];
+    //     if (range > m_laserScan->range_min && range < m_laserScan->range_max) {
+    //         double angle = m_laserScan->angle_min + i * m_laserScan->angle_increment;
+    //         double f = m_pos.yaw + angle;
+    //         double x = m_pos.x + range * cos(f);
+    //         double y = m_pos.y + range * sin(f);
+    //         VecF n = VecF(x - m_pos.x, y - m_pos.y).norm();
+    //         double c = n.dot(u);
+    //         if (c > 0 && lineIntersectsCircle(from, to, {x, y}, _safe_distance)) {
+    //             ++coincidence;
+    //             if (coincidence == 3) return true;
+    //         }
+    //     }
+    // }
 }

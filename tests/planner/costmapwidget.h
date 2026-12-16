@@ -21,6 +21,8 @@ private:
     std::shared_ptr<CostMap> m_costMap;
     // NavFn m_navfnPlanner;
     Navigator m_navigator;
+    QTimer *m_timer;
+    std::chrono::steady_clock::time_point m_timestamp;
 
     void calculateThetaStar();
 

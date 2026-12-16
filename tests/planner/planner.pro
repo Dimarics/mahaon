@@ -19,6 +19,7 @@ SOURCES += \
     theta_star.cpp
 
 HEADERS += \
+    config.h \
     costmap.h \
     costmapwidget.h \
     gridmap.h \

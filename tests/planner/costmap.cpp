@@ -1,14 +1,11 @@
 #include "costmap.h"
+#include "config.h"
 #include "qdebug.h"
 // #include "qdebug.h"
 #include <QElapsedTimer>
 
 CostMap::CostMap()
-    : _scale(0.005) // pixel to meters
-    , m_inscribedRadius(0.15)
-    , m_inflationRadius(0.5)
-    , m_costScalingFactor(8.0)
-    , m_gridMap(nullptr) { }
+    : m_gridMap(nullptr) { }
 
 void CostMap::updateCost() {
     // QElapsedTimer t;
@@ -19,7 +16,7 @@ void CostMap::updateCost() {
     const int width = m_gridMap->width();
     const int height = m_gridMap->height();
     const size_t total = raw.size();
-    const double resolution = m_gridMap->resolution() * _scale;
+    const double resolution = m_gridMap->resolution();
 
     m_data.assign(total, FREE_SPACE);
 
@@ -39,8 +36,8 @@ void CostMap::updateCost() {
 
     // 3. Пороговые значения в квадратах КЛЕТОК (переводим метры -> клетки)
     const double res2 = resolution * resolution;
-    const double inscribedCells2 = (m_inscribedRadius * m_inscribedRadius) / res2;
-    const double inflationCells2  = (m_inflationRadius  * m_inflationRadius)  / res2;
+    const double inscribedCells2 = (_safe_distance * _safe_distance) / res2;
+    const double inflationCells2  = (_inflation_radius  * _inflation_radius)  / res2;
 
     // 4. Применяем экспоненциальное затухание
     for (size_t i = 0; i < total; ++i) {
@@ -64,7 +61,7 @@ void CostMap::updateCost() {
         const double dMeters = std::sqrt(d2) * resolution;
 
         double cost = (INSCRIBED_INFLATED_OBSTACLE - 1) *
-                std::exp(-m_costScalingFactor * (dMeters - m_inscribedRadius));
+                std::exp(-_cost_scaling_factor * (dMeters - _safe_distance));
         m_data[i] = static_cast<uint8_t>(cost);
     }
     // qDebug() << "transform distance:" << t.elapsed();
@@ -100,14 +97,14 @@ void CostMap::updateCost2() {
                 d = std::min(d, cell_pos.distSq(obstacle));
             }
             d = sqrt(d);
-            d *= _scale;
-            if (d <= m_inscribedRadius) {
+            // d *= _scale;
+            if (d <= _safe_distance) {
                 m_data[i] = INSCRIBED_INFLATED_OBSTACLE;
-            } else if (d > m_inflationRadius) {
+            } else if (d > _inflation_radius) {
                 m_data[i] = FREE_SPACE;
             } else {
                 m_data[i] = static_cast<uint8_t>((INSCRIBED_INFLATED_OBSTACLE - 1) *
-                                                 std::exp(-m_costScalingFactor * (d - m_inscribedRadius)));
+                                                 std::exp(-_cost_scaling_factor * (d - _safe_distance)));
             }
             break;
         }
