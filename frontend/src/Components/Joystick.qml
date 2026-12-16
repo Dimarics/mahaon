@@ -61,6 +61,7 @@ Q.Rectangle {
                 radiusX: stick.radius; radiusY: stick.radius
                 startAngle: 0; sweepAngle: 360
             }
+            Q.Behavior on fillColor { Q.ColorAnimation { duration: 200 } }
         }
         // Q.PointHandler {
         //     id: tap

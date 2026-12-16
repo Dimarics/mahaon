@@ -24,57 +24,21 @@ LidarMap::LidarMap(QQuickItem *parent)
           .cell_pixel_size = 0.0,
           .data = {}
         }
-    , m_webSocket(new QWebSocket(QString(), QWebSocketProtocol::VersionLatest, this))
     , m_covEllipse{0, 0, 0}
 {
+    // m_map.data.resize(m_map.width * m_map.height);
+    // for (qsizetype i = 0; i < m_map.data.size(); ++i) {
+    //     m_map.data[i] = i % 2 == 0 ? 100 : 0;
+    // }
+
     setFillColor(QColor(114, 138, 133));
     // setFillColor(QColor(90, 110, 100));
     // setFillColor(QColor(127, 127, 127));
 
-    // setMipmap(true);
-    // connect(window(), &QQuickWindow::visibilityChanged, this, &QQuickItem::update);
-
-    // m_webSocket->open(QUrl("ws://192.168.0.0:8081/lidarMapViewer"));
-    // m_webSocket->open(QUrl("ws://192.168.1.65:8081/lidarMapViewer"));
-    // m_webSocket->open(QUrl("ws://192.168.31.21:8081/lidarMapViewer"));
-    connect(m_webSocket, &QWebSocket::binaryMessageReceived, this, [this](const QByteArray &data) {
-        QDataStream stream(data);
-        stream >> m_map.width >> m_map.height >> m_map.origin_x >> m_map.origin_y >> m_map.resolution;
-        // m_map.data = QList<uint8_t>(m_map.size_x * m_map.size_y);
-        for (uint32_t i = 0; i < m_map.data.size(); ++i) {
-            uint8_t cell;
-            stream >> cell;
-            m_map.data[i] = cell;
-        }
-        // qDebug() << m_map.min_x << m_map.min_y << m_map.resolution << m_map.size_x << m_map.size_y;
-        update();
-    });
-    QTimer *connectTimer = new QTimer(this);
-    connectTimer->setInterval(1000);
-    connect(connectTimer, &QTimer::timeout, this, [this] {
-        if (m_webSocket->state() == QAbstractSocket::UnconnectedState) {
-            m_webSocket->open(m_webSocket->requestUrl());
-        }
-    });
-    connectTimer->start();
-
     //-------------------------------------------------------
     auto interface = qobject_cast<WebSocketInterface*>(AppGlobal::instance()->interface());
     connect(interface, &WebSocketInterface::connectedChanged, this, [interface, this]() {
-        if (interface->connected()) {
-            // m_zoom = 1.0;
-            m_yaw = 0.0;
-            m_currentPos = QPointF(0, 0);
-            m_targetPos = QPointF(NAN, NAN);
-            m_map.width = 200;
-            m_map.height = 200;
-            m_map.origin_x = -10.0f;
-            m_map.origin_y = -10.0f;
-            m_map.resolution = 0.1f;
-            m_map.cell_pixel_size = 0.0;
-            m_map.data.clear();
-            update();
-        }
+        if (interface->connected()) clearMap();
     });
     // connect(interface, &WebSocketInterface::mapCellPositionChanged, this, [this](const QPoint cellPos) {
     //     m_currentCellPos = cellPos;
@@ -192,6 +156,22 @@ void LidarMap::setZoom(qreal zoom) {
     update();
 }
 
+void LidarMap::clearMap() {
+    // m_zoom = 1.0;
+    m_yaw = 0.0;
+    m_currentPos = QPointF(0, 0);
+    m_targetPos = QPointF(NAN, NAN);
+    m_map.width = 200;
+    m_map.height = 200;
+    m_map.origin_x = -10.0f;
+    m_map.origin_y = -10.0f;
+    m_map.resolution = 0.1f;
+    m_map.cell_pixel_size = 0.0;
+    m_map.data.clear();
+    updateMapCellSize();
+    update();
+}
+
 void LidarMap::paint(QPainter *painter) {
 
     if (m_keepDevicePixelRatio) {
@@ -211,14 +191,17 @@ void LidarMap::paint(QPainter *painter) {
     const QPointF pos = m_map.metersToPixels(m_currentPos);
 
     // painter->setRenderHint(QPainter::Antialiasing);
-    painter->translate(QPointF(width(), height()) / 2.0);
-    painter->rotate(-90.0);
 
     if (m_relative) {
+        painter->translate(QPointF(width(), height()) / 2.0);
+        painter->rotate(-90.0);
         painter->rotate(-m_yaw);
         painter->translate(-pos);
     } else {
-        painter->translate(QPointF(m_map.width, m_map.height) * -m_map.cell_pixel_size / 2.0);
+        painter->translate(0, height());
+        painter->rotate(-90.0);
+        // painter->translate(m_translate + QPointF(m_map.width, m_map.height) * -m_map.cell_pixel_size / 2.0);
+        painter->translate(m_translate);
     }
     m_painterTransform = painter->worldTransform().inverted();
 
@@ -311,7 +294,7 @@ void LidarMap::paint(QPainter *painter) {
 }
 
 void LidarMap::mousePressEvent(QMouseEvent *event) {
-    if (event->button() == Qt::LeftButton) {
+    if (event->button() == Qt::RightButton) {
         // const qreal map_ratio = qreal(m_map.height) / qreal(m_map.width);
         // const qreal widget_ratio = width() / height();
         // const qreal cell_size = m_zoom * (map_ratio > widget_ratio ? width() / qreal(m_map.width) : height() / qreal(m_map.height));
@@ -326,6 +309,25 @@ void LidarMap::mousePressEvent(QMouseEvent *event) {
         } else {
             interface->setWaypoint(m_targetPos.x(), m_targetPos.y(), std::atan2(m_targetPos.y(), m_targetPos.x()));
         }
+        update();
+    } else if (event->button() == Qt::LeftButton) {
+        m_pressPos = event->position();
+    }
+}
+
+void LidarMap::mouseMoveEvent(QMouseEvent *event) {
+    if (!m_relative && event->buttons() & Qt::LeftButton) {
+        QPointF delta(event->position() - m_pressPos);
+        qreal max_size = std::max(m_map.cell_pixel_size * m_map.width, m_map.cell_pixel_size * m_map.height) * 1.5;
+        qreal tr_x = m_translate.x() - delta.y();
+        qreal tr_y = m_translate.y() - delta.x();
+        if (tr_x < -max_size) tr_x = -max_size;
+        if (tr_x > max_size) tr_x = max_size;
+        if (tr_y < -max_size) tr_y = -max_size;
+        if (tr_y > max_size) tr_y = max_size;
+        m_translate.setX(tr_x);
+        m_translate.setY(tr_y);
+        m_pressPos = event->position();
         update();
     }
 }

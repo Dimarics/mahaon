@@ -6,8 +6,7 @@ QML_IMPORT_PATH += $$PWD
 HEADERS += \
     $$PWD/appglobal.h \
     $$PWD/hidcontroller.h \
-    $$PWD/imu_trajectory_engine.h \
-    $$PWD/lidarmapviewer.h \
+    $$PWD/lidarmap.h \
     $$PWD/lidarviewer.h \
     $$PWD/qbytearray_datastream.h \
     $$PWD/serialportinterface.h \
@@ -17,8 +16,7 @@ HEADERS += \
 SOURCES += \
     $$PWD/appglobal.cpp \
     $$PWD/hidcontroller.cpp \
-    $$PWD/imu_trajectory_engine.cpp \
-    $$PWD/lidarmapviewer.cpp \
+    $$PWD/lidarmap.cpp \
     $$PWD/lidarviewer.cpp \
     $$PWD/main.cpp \
     $$PWD/serialportinterface.cpp \
@@ -27,5 +25,7 @@ SOURCES += \
 
 resources.files += \
     $$PWD/main.qml \
+    $$PWD/CameraViewer.qml \
     $$PWD/Device.qml \
+    $$PWD/LidarMapViewer.qml \
     $$PWD/MapViewer.qml

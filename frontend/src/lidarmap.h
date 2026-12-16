@@ -37,6 +37,8 @@ public:
     inline qreal zoom() const { return m_zoom; }
     void setZoom(qreal zoom);
 
+    Q_INVOKABLE void clearMap();
+
 private:
     struct OccupancyGridMap {
         uint32_t width;
@@ -64,8 +66,9 @@ private:
     qreal m_yaw;
     QPointF m_currentPos;
     QPointF m_targetPos;
+    QPointF m_pressPos;
+    QPointF m_translate;
     OccupancyGridMap m_map;
-    QWebSocket *m_webSocket;
 
     QList<QPointF> m_trajectory;
     QList<QPointF> m_encTrajectory;
@@ -77,6 +80,7 @@ private:
 
     void paint(QPainter *painter) override;
     void mousePressEvent(QMouseEvent *event) override;
+    void mouseMoveEvent(QMouseEvent *event) override;
 
 private slots:
     void updateMapCellSize();

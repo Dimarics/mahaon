@@ -7,7 +7,7 @@ HidController::HidController(QObject *parent) : QObject{parent} {
     SDL_JoystickGUID guid = SDL_JoystickGetDeviceGUID(0);
     char guid_str[33];
     SDL_JoystickGetGUIDString(guid, guid_str, sizeof(guid_str));
-    qDebug() << guid_str;
+    // qDebug() << guid_str;
     startTimer(100);
 }
 

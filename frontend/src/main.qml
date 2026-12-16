@@ -38,6 +38,7 @@ Window {
     MapViewer {
         id: map_view
         width: parent.width - control_panel.width; height: parent.height
+        clip: true
         // width: parent.width; height: parent.height
         map {
             //visible: false
@@ -70,7 +71,6 @@ Window {
                 }
             }
         }
-
         MapQuickItem {
             id: marker
             parent: map_view.map
@@ -111,6 +111,28 @@ Window {
             layer.smooth: true
             // referenceSurface: QtLocation.ReferenceSurface.Map
         }
+        Flow {
+            x: 12; y: 8
+            spacing: 12
+            width: parent.width - 24
+            C.Text {
+                id: connection_status
+                text: App.interface.connected ? "подключено" : "не подключено"
+                color: App.interface.connected ? "#00ff00" : "red"
+                font.bold: true
+                style: Text.Outline      // Режим обводки
+                styleColor: "black"      // Цвет обводки
+            }
+            C.Text {
+                property int value: 0
+                text: "спутников: " + value
+                color: value < 3 ? "red" : value == 3 ? "orange" : "#00ff00"
+                font.bold: true
+                style: Text.Outline      // Режим обводки
+                styleColor: "black"      // Цвет обводки
+            }
+        }
+
         Component.onCompleted: {
             //map.clearData()
             for (let mapType of map.supportedMapTypes) {
@@ -132,7 +154,8 @@ Window {
         x: map_view.width
         // x: lidar_map_viewer.width
         width: control_panel_layout.width + 24; height: parent.height
-        contentWidth: width; contentHeight: control_panel_layout.height
+        contentWidth: width
+        contentHeight: control_panel_layout.implicitHeight < height ? height : control_panel_layout.implicitHeight
         boundsMovement: Flickable.StopAtBounds
         boundsBehavior: Flickable.DragAndOvershootBounds
         component CPText: C.Text {
@@ -143,14 +166,34 @@ Window {
             id: control_panel_layout
             spacing: 12
             anchors.centerIn: parent
-            height: implicitHeight < control_panel.height ? control_panel.height : implicitHeight
+            C.ComboBox {
+                model: ["помещение", "огороженная территория", "открытое пространство"]
+                currentIndex: 1
+                Layout.topMargin: 10
+                Layout.bottomMargin: 10
+                Layout.preferredWidth: 240
+                Layout.alignment: Qt.AlignCenter
+                onCurrentTextChanged: {
+                    switch(currentText) {
+                    case "помещение":
+                        App.interface.startBuildingMap()
+                        break
+                    case "огороженная территория":
+                        App.interface.startBuildingMap()
+                        break
+                    default:
+                        App.interface.finishBuildingMap()
+                        break
+                    }
+                }
+            }
             GridLayout {
                 id: coordinates
+                visible: false
                 rows: 3
                 flow: GridLayout.TopToBottom
                 rowSpacing: 16; columnSpacing: 16
                 Layout.alignment: Qt.AlignCenter
-                Layout.topMargin: 10
                 CPText { text: "X, м" }
                 CPText { text: "Y, м" }
                 CPText { text: "yaw, °" }
@@ -189,16 +232,11 @@ Window {
                 }
             }
             C.Joystick {
-                id: joystick_1
-                toX: 1024; toY: 1024
-                startX: 512; startY: 0
-                Layout.alignment: Qt.AlignHCenter
-            }
-            C.Joystick {
-                visible: false
-                id: joystick_2
-                toX: 1024; toY: 1024
-                startX: 512; startY: 512
+                id: joystick
+                fromX: -100; toX: 100
+                fromY: -100; toY: 100
+                startX: 0; startY: 0
+                z: 1
                 Layout.alignment: Qt.AlignHCenter
             }
             C.ButtonJoystick {
@@ -232,15 +270,15 @@ Window {
                 Layout.fillWidth: true
                 Layout.bottomMargin: 10
             }
-            RowLayout {
-                spacing: 10
-                CPText { text: "yaw weight:" }
-                C.Slider {
-                    from: 0; to: 100
-                    Layout.fillWidth: true
-                    onMoved: App.interface.setImuWeight(value / 100);
-                }
-            }
+            // RowLayout {
+            //     spacing: 10
+            //     CPText { text: "yaw weight:" }
+            //     C.Slider {
+            //         from: 0; to: 100
+            //         Layout.fillWidth: true
+            //         onMoved: App.interface.setImuWeight(value / 100);
+            //     }
+            // }
         }
     }
     C.Button {
@@ -271,62 +309,33 @@ Window {
         running: true
         repeat: true
         onTriggered: {
-            const max_lin_vel = 0.15 //  м/с
-            const max_ang_vel = 80   //  °/с
+            // const max_lin_vel = 0.15 //  м/с
+            // const max_ang_vel = 80   //  °/с
 
             // var _lin_vel = max_lin_vel / 100.0 * lin_vel.value
             // var _ang_vel = max_ang_vel / 180.0 * Math.PI / 100.0 * ang_vel.value
 
-            if (joystick_1.active) {
-                App.interface.setMoveParams(512, joystick_1.valueY, joystick_1.valueX, 512);
-                // } else if (joystick_2.active) {
-                //     App.interface.setMoveParams(joystick_1.valueX, joystick_1.valueY, joystick_2.valueX, joystick_2.valueY);
+            if (joystick.active) {
+                App.interface.setSpeeds(joystick.x, joystick.y)
             } else if (buttonJoystick.topButton.pressed || buttonJoystick.topButton.down) {
                 // console.log("top pressed")
-                App.interface.setMotorSpeeds(lin_vel.value, 0)
-                App.interface.setMoveParams(512, 1024.0 / 100.0 * lin_vel.value, 512, 512);
+                App.interface.setSpeeds(lin_vel.value, 0)
             } else if (buttonJoystick.bottomButton.pressed || buttonJoystick.bottomButton.down) {
                 // console.log("bottom pressed")
-                App.interface.setMotorSpeeds(-lin_vel.value, 0)
+                App.interface.setSpeeds(-lin_vel.value, 0)
                 //
             } else if (buttonJoystick.leftButton.pressed || buttonJoystick.leftButton.down) {
                 // console.log("left pressed")
-                App.interface.setMotorSpeeds(0, ang_vel.value)
-                App.interface.setMoveParams(512.0 - 512.0 / 100.0 * ang_vel.value, 0, 512, 512);
-            } else if (buttonJoystick.rightButton.pressed || buttonJoystick.rightButton.down) {
-                // console.log("right pressed")
-                App.interface.setMotorSpeeds(0, -ang_vel.value)
-                App.interface.setMoveParams(512.0 + 512.0 / 100.0 * ang_vel.value, 0, 512, 512);
+                App.interface.setSpeeds(0, ang_vel.value)
+            }  else if (buttonJoystick.rightButton.pressed || buttonJoystick.rightButton.down) {
+                // console.log("left pressed")
+                App.interface.setSpeeds(0, -ang_vel.value)
             } else {
-                App.interface.setMotorSpeeds(0, 0)
-                App.interface.setMoveParams(512.0, 0, 512, 512);
-                // console.log("stop")
+                App.interface.setSpeeds(0, 0)
             }
         }
     }
-    Connections {
-        target: App.interface
-        ignoreUnknownSignals: true
-        function onLocalPositionChanged(x: real, y: real, yaw: real) {
-            coord_x.setValue(x)
-            coord_y.setValue(y)
-            yaw_field.setValue(yaw * 180 / Math.PI)
-        }
-        function onVelocitiesChanged(vx: real, vy: real, v_yaw: real) {
-            velocity_x.setValue(vx)
-            velocity_y.setValue(vy)
-            velocity_yaw.setValue(v_yaw * 180 / Math.PI)
-        }
-        function onGlobalPositionChanged(latitude: real, longitude: real, altitude: int) {
-            marker.coordinate = QtPositioning.coordinate(latitude, longitude, altitude)
-            // var coord = map_view.map.fromCoordinate(QtPositioning.coordinate(latitude, longitude, altitude))
-            // marker_2.x = coord.x / Screen.devicePixelRatio - 6
-            // marker_2.y = coord.y / Screen.devicePixelRatio - 6
-        }
-        // function onYawChanged(yaw: real) {
-        //     marker.rotation = yaw
-        // }
-    }
+
     Connections {
         target: App
         ignoreUnknownSignals: true
@@ -365,6 +374,24 @@ Window {
         }
     }
 
+    Connections {
+        target: App.interface
+        ignoreUnknownSignals: true
+        function onLocalPositionChanged(x: real, y: real, yaw: real) {
+            coord_x.setValue(x)
+            coord_y.setValue(y)
+            yaw_field.setValue(yaw * 180 / Math.PI)
+        }
+        function onVelocitiesChanged(vx: real, vy: real, v_yaw: real) {
+            velocity_x.setValue(vx)
+            velocity_y.setValue(vy)
+            velocity_yaw.setValue(v_yaw * 180 / Math.PI)
+        }
+        function onGlobalPositionChanged(latitude: real, longitude: real, altitude: int) {
+            marker.coordinate = QtPositioning.coordinate(latitude, longitude, altitude)
+        }
+    }
+
     Window {
         id: map_window
         title: "Карта"
@@ -375,73 +402,7 @@ Window {
         visible: true
         transientParent: null
         LidarMapViewer {
-            id: lidar_map_viewer
-            // width: parent.width - control_panel.width; height: parent.height
             anchors.fill: parent
-            scanVisible: scan_visible_button.checked
-            trajectoryVisible: trajectory_radio_button.checked
-            waypointsMovement: waypoints_movement.checked
-            relative: true
-            ColumnLayout {
-                x: 12; y: 12
-                spacing: 10
-                // width: 500
-                C.RadioButton {
-                    id: scan_visible_button
-                    text: "Показывать скан"
-                    font.pointSize: 10
-                    Layout.preferredHeight: 20
-                    checked: true
-                }
-                C.RadioButton {
-                    id: trajectory_radio_button
-                    text: "Показывать траекторию"
-                    font.pointSize: 10
-                    Layout.preferredHeight: 20
-                    checked: true
-                }
-                C.RadioButton {
-                    id: waypoints_movement
-                    text: "Движение по плану"
-                    font.pointSize: 10
-                    Layout.preferredHeight: 20
-                    checked: false
-                }
-                C.Button {
-                    id: build_map_button
-                    text: checked ? "Завершить сканирование" : "Начать сканирование"
-                    Layout.preferredWidth: 150; Layout.preferredHeight: 30
-                    checkable: true
-                    Layout.alignment: Qt.AlignLeft
-                    onToggled: {
-                        if (checked) {
-                            App.interface.startBuildingMap()
-                            lidar_map_viewer.clearTrajectory()
-                        } else {
-                            App.interface.finishBuildingMap()
-                        }
-                    }
-                }
-                C.Button {
-                    id: trajectory_clear_button
-                    text: "Очистить траектории"
-                    Layout.preferredWidth: 150; Layout.preferredHeight: 30
-                    Layout.alignment: Qt.AlignLeft
-                    onClicked: lidar_map_viewer.clearTrajectory()
-                }
-                C.Button {
-                    id: relative_button
-                    text: "Сменить ориентацию"
-                    Layout.preferredWidth: 150; Layout.preferredHeight: 30
-                    Layout.alignment: Qt.AlignLeft
-                    onClicked: lidar_map_viewer.relative = !lidar_map_viewer.relative
-                }
-            }
-            WheelHandler {
-                onWheel: (event) => {
-                             lidar_map_viewer.zoom += event.angleDelta.y / 1200
-                         }
-            }
         }
     }
 
@@ -475,8 +436,11 @@ Window {
         color: "#212830"
         visible: true
         transientParent: null
-        StreamViewer {
+        CameraViewer {
+            camera_id: 1
             uri: "camera"
+            resolutions: ["360p", "480p", "720p", "1080p"]
+            resolution: "480p"
             anchors.fill: parent
         }
     }

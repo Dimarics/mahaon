@@ -1,5 +1,4 @@
 #include "serialportinterface.h"
-#include "imu_trajectory_engine.h"
 #include "qbytearray_datastream.h"
 #include <QSerialPortInfo>
 #include <QQuaternion>
@@ -249,10 +248,6 @@ void SerialPortInterface::readPort() {
         QByteArrayReader stream(data);
         float real, i, j, k, ax, ay, az;
         stream >> real >> i >> j >> k >> ax >> ay >> az;
-        static TrajectoryEngine te;
-        te.updateData(QQuaternion(real, i, j, k), QVector3D(ax, ay, az));
-        qDebug() << te.position();
-        emit imuPositionChanged(te.position().x(), te.position().y(), 0);
         break;
     }
     default:

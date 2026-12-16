@@ -4,14 +4,20 @@
 
 WebSocketInterface::WebSocketInterface(QObject *parent)
     : QObject(parent)
+    , m_connected(false)
     , m_webSocket(new QWebSocket(QString(), QWebSocketProtocol::VersionLatest, this))
     , m_connectTimer(new QTimer(this))
     , m_timeout(new QTimer(this))
 {
     connect(m_webSocket, &QWebSocket::binaryMessageReceived, this, &WebSocketInterface::messageHandler);
-    // connect(m_webSocket, &QWebSocket::stateChanged, this, [](QAbstractSocket::SocketState state) {
-    //     qDebug() << state;
-    // });
+    connect(m_webSocket, &QWebSocket::stateChanged, this, [this](QAbstractSocket::SocketState state) {
+        // qDebug() << state;
+        bool connected = state == QAbstractSocket::ConnectedState ? true : false;
+        if (m_connected != connected) {
+            m_connected = connected;
+            emit connectedChanged();
+        }
+    });
 
     // connect(this, &QWebSocket::messageAccepted, this, [this] {
     //     //qDebug() << m_queue;
@@ -82,11 +88,11 @@ void WebSocketInterface::setMotorPwm(uint16_t left_motor_pwm, uint16_t right_mot
     sendMessage(data);
 }
 
-void WebSocketInterface::setMotorSpeeds(float lin_vel, float ang_vel)
+void WebSocketInterface::setSpeeds(float lin_vel, float ang_vel)
 {
     QByteArray data;
     QByteArrayWriter writer(data);
-    writer << MSG_ID_SET_MOTOR_SPEEDS << lin_vel << ang_vel;
+    writer << MSG_ID_SET_SPEEDS << lin_vel << ang_vel;
     sendMessage(data);
 }
 
@@ -116,11 +122,60 @@ void WebSocketInterface::finishBuildingMap() {
     sendMessage(QByteArray(1, MSG_ID_FINISH_BUILDING_MAP));
 }
 
+void WebSocketInterface::saveMap() {
+    sendMessage(QByteArray(1, MSG_ID_SAVE_MAP));
+}
+
+void WebSocketInterface::clearMap() {
+    sendMessage(QByteArray(1, MSG_ID_CLEAR_MAP));
+}
+
 void WebSocketInterface::setMowingEnabled(bool enable) {
     if (enable) {
         sendMessage(QByteArray(1, MSG_ID_MOWING_ENABLE));
     } else {
         sendMessage(QByteArray(1, MSG_ID_MOWING_DISABLE));
+    }
+}
+
+void WebSocketInterface::setPlanning(bool enable) {
+    QByteArray data;
+    QByteArrayWriter writer(data);
+    writer << MSG_ID_SET_PLANNING << enable;
+    sendMessage(data);
+}
+
+void WebSocketInterface::setCameraProperty(uint8_t id, uint8_t property, const QVariant &value) {
+    QByteArray data;
+    QByteArrayWriter writer(data);
+    writer << MSG_ID_SET_CAMERA_PROPERTY << id << property;
+    if (property == 1) {
+        uint16_t width = 0;
+        uint16_t height = 0;
+        if (value.toString() == "192p") {
+            width = 256;
+            height = 192;
+        } else if (value.toString() == "360p") {
+            width = 640;
+            height = 360;
+        } else if (value.toString() == "480p") {
+            width = 854;
+            height = 480;
+        } else if (value.toString() == "720p") {
+            width = 1280;
+            height = 720;
+        } else if (value.toString() == "1080p") {
+            width = 1920;
+            height = 1080;
+        } else {
+            qDebug() << "разрешение не найдено";
+            return;
+        }
+        writer << width << height;
+        sendMessage(data);
+    } else {
+        writer << value.value<uint8_t>();
+        sendMessage(data);
     }
 }
 
@@ -181,7 +236,7 @@ void WebSocketInterface::messageHandler(const QByteArray &msg) {
         // uint16_t altitude;
         // bool valid;
         stream >> latitude >> longitude;
-        qDebug() << "latitude:" << latitude << "longitude:" << longitude;
+        // qDebug() << "latitude:" << latitude << "longitude:" << longitude;
         emit globalPositionChanged(latitude, longitude, 0);
         break;
     }
@@ -203,12 +258,12 @@ void WebSocketInterface::messageHandler(const QByteArray &msg) {
         emit velocitiesChanged(vx, vy, v_yaw);
         break;
     }
-    // case MSG_ID_MAP_CELL_POSITION_CHANGED: {
-    //     QPoint cellPos;
-    //     stream >> cellPos;
-    //     emit mapCellPositionChanged(cellPos);
-    //     break;
-    // }
+        // case MSG_ID_MAP_CELL_POSITION_CHANGED: {
+        //     QPoint cellPos;
+        //     stream >> cellPos;
+        //     emit mapCellPositionChanged(cellPos);
+        //     break;
+        // }
     case MSG_ID_MAP_UPDATED: {
         uint32_t width, height;
         float resolution;
@@ -229,6 +284,12 @@ void WebSocketInterface::messageHandler(const QByteArray &msg) {
         }
         // qDebug() << waypoints;
         emit waypointsUpdated(waypoints);
+        break;
+    }
+    case MSG_ID_GPS_SATELLITES: {
+        uint8_t sattelites;
+        stream >> sattelites;
+        emit satellitesChanged(sattelites);
         break;
     }
     case MSG_ID_ENC_CHANGED: {
