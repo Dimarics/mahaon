@@ -1,7 +1,5 @@
 # Руководство по Raspberry Pi
 
-***
-
 ## Содержание
 
 - [Управление сетевым подключением](#управление-сетевым-подключением)
@@ -33,27 +31,19 @@ sudo nmcli connection up <имя сети>
 sudo nmcli connection up netplan-wlan0-Bitrace49
 ```
 
-***
-
 ## Необходимые пакеты
 
 - libcamera-dev
 
-***
-
 ## Активация COM-порта
 
 sudo raspi-config -> interface options -> serial port -> no -> yes
-
-***
 
 ## Настройка камеры
 
 в файле /boot/firmware/config.txt
 <!-- - закомментировать строчку camera_auto_detect
 - добавить start_x=1 -->
-
-***
 
 ## Псевдоним устройства и правила для доступа
 
@@ -63,13 +53,13 @@ sudo raspi-config -> interface options -> serial port -> no -> yes
 udevadm info --attribute-walk --name=/dev/video0 | grep -E "SUBSYSTEM|idVendor|idProduct|serial|index"
 ```
 
-1. Создать правило:
+2. Создать правило:
 
 ```bash
 sudo nano /etc/udev/rules.d/99-usb-tws-device.rules
 ```
 
-1. Заполнить содержимым:
+3. Заполнить содержимым:
 
 ```txt
 SUBSYSTEM=="video4linux", ENV{ID_VENDOR_ID}=="3474", ENV{ID_MODEL_ID}=="43c1", ATTRS{index}=="0", SYMLINK+="tws"
@@ -77,7 +67,7 @@ SUBSYSTEM=="video4linux", ENV{ID_VENDOR_ID}=="3474", ENV{ID_MODEL_ID}=="43c1", A
 
 > Обязательно в одну строку!
 
-1. Применение настроек:
+4. Применение настроек:
 
 ```bash
 sudo udevadm control --reload-rules
@@ -87,8 +77,6 @@ sudo udevadm control --reload-rules
 sudo udevadm trigger
 ```
 
-***
-
 ## Запуск точки доступа
 
 1. Помещаем файл Hotspot.nmconnection из репозитория в /etc/NetworkManager/system-connections:
@@ -97,7 +85,7 @@ sudo udevadm trigger
 sudo mv Hotspot.nmconnection /etc/NetworkManager/system-connections/
 ```
 
-1. Применяем права:
+2. Применяем права:
 
 ```bash
 sudo chown root:root /etc/NetworkManager/system-connections/Hotspot.nmconnection
@@ -106,11 +94,15 @@ sudo chown root:root /etc/NetworkManager/system-connections/Hotspot.nmconnection
 ```bash
 sudo chmod 600 /etc/NetworkManager/system-connections/Hotspot.nmconnection
 ```
+3. Перезагружаем NetworkManager
 
+```bash
 sudo systemctl restart NetworkManager
-sudo nmcli connection reload
+```
 
-***
+```bash
+sudo nmcli connection reload
+```
 
 ## Автозапуск программы
 
@@ -120,13 +112,11 @@ sudo nmcli connection reload
 sudo mv launch_server.service /etc/systemd/system/
 ```
 
-1. Активировать сервис:
+2. Активировать сервис:
 
 ```bash
 sudo systemctl enable launch_server
 ```
-
-***
 
 ## Копирование системы
 <!-- 1) wget -O image-backup https://raw.githubusercontent.com/raspberrypi/documentation/develop/documentation/asciidoc/computers/os/scripts/image-backup
@@ -146,7 +136,7 @@ sudo dd if=/dev/sde of=/mnt/d/img/phoenix.img bs=4M status=progress conv=fsync -
 Клонируем репозиторий:
 
 ```bash
-git clone <https://github.com/billw2/rpi-clone.git>
+git clone https://github.com/billw2/rpi-clone.git
 ```
 
 Переходим в папку:
@@ -176,8 +166,6 @@ sudo rpi-clone sda -v
 или
 
 в том же файле root=PARTUUID=... заменить на root=LABEL=rootfs
-
-***
 
 ## Памятка по командам ROS 2
 
@@ -229,36 +217,38 @@ ros2 topic info /имя_топика --verbose
 ros2 topic hz /имя_топика - 
 ```
 
-***
-
 ## Запуск последовательности ros
 
-Загрузка окружения:
+1. Загрузка окружения:
 
 ```bash
 source ~/ros2_ws/install/setup.bash
 ```
 
-Драйвер лидара:
+2. Драйвер лидара:
 
 ```bash
 ros2 launch ydlidar_ros2_driver x3_ydlidar_launch.py params_file:=/home/mes/ros2_ws/src/ydlidar_ros2_driver/params/ydlidar_x3.yaml
 ```
 
-Публикатор статической трансформации:
+3. Публикатор статической трансформации:
 
 ```bash
 ros2 run tf2_ros static_transform_publisher 0 0 0 0 0 0 base_link laser
 ```
 
-Scan matcher:
+4. Scan matcher:
 
 ```bash
 ros2 run ros2_laser_scan_matcher laser_scan_matcher --ros-args -p publish_odom:=/odom -p publish_tf:=true
 ```
 
-Slam toolbox:
+5. Slam toolbox:
 
 ```bash
 ros2 launch slam_toolbox online_sync_launch.py slam_params_file:=/home/mes/ros2_ws/install/mahaon_ros2 share/mahaon_ros2/params/mapper_params.yaml
 ```
+
+
+source ~/ros2_ws/install/setup.bash
+ros2 launch mahaon_ros2 nav2_launch.py
