@@ -8,7 +8,7 @@ domain=hobot_sl.local
 
 [wifi]
 mode=ap
-ssid=Hobot SL
+ssid=Mahaon
 
 [ipv4]
 address1=192.168.0.0/24
